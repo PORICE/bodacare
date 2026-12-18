@@ -44,6 +44,7 @@ import {
   formatAlertAge,
 } from './utils/geo';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { useResponderLocations } from './hooks/useResponderLocations';
 import { Header } from './components/Header';
 import { LocationBanner } from './components/LocationBanner';
 import { EmergencyCircle, EmergencyVisualState } from './components/EmergencyCircle';
@@ -414,50 +415,64 @@ export default function App() {
   useEffect(() => {
     if (!shouldStreamGps || !authUser || !navigator.geolocation) return;
 
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const nextCoords = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        };
-        setCoords(nextCoords);
-        setGpsStatus('live');
+    const geolocation = navigator.geolocation;
+    const gpsOptions = { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 };
+    const gpsPublishIntervalMs = 15_000;
+    let active = true;
+    let scheduledWrite: number | undefined;
+    let pendingFix: GeolocationPosition | undefined;
+    let latestFixTimestamp = 0;
 
-        const now = Date.now();
-        if (now - lastGpsPushRef.current < 15000) return;
-        lastGpsPushRef.current = now;
+    const publishFix = () => {
+      scheduledWrite = undefined;
+      if (!active || !pendingFix) return;
+      const { coords: fix, timestamp } = pendingFix;
+      pendingFix = undefined;
+      const now = Date.now();
+      const capturedAt = new Date(timestamp).toISOString();
+      if (!isLocationEligible(capturedAt, fix.accuracy)) return;
+      lastGpsPushRef.current = now;
+      const nextCoords = { lat: fix.latitude, lng: fix.longitude };
+      updateDoc(doc(db, 'users', authUser.uid), {
+        ...nextCoords, accuracy: fix.accuracy, updatedAt: capturedAt,
+      }).catch(() => {});
 
-        const capturedAt = new Date(pos.timestamp).toISOString();
-        if (isLocationEligible(capturedAt, pos.coords.accuracy)) {
-          updateDoc(doc(db, 'users', authUser.uid), {
-            lat: nextCoords.lat,
-            lng: nextCoords.lng,
-            accuracy: pos.coords.accuracy,
-            updatedAt: capturedAt,
-          }).catch(() => {});
-        } else return;
+      const incidentId = activeIncidentIdRef.current;
+      if (!incidentId) return;
+      updateDoc(doc(db, 'incidents', incidentId), {
+        ...nextCoords, updatedAt: new Date(now).toISOString(),
+      }).catch(() => {});
+      setActiveIncident((previous) =>
+        previous?.id === incidentId ? { ...previous, ...nextCoords } : previous
+      );
+    };
 
-        const currentIncId = activeIncidentIdRef.current;
-        if (currentIncId) {
-          updateDoc(doc(db, 'incidents', currentIncId), {
-            lat: nextCoords.lat,
-            lng: nextCoords.lng,
-            updatedAt: new Date(now).toISOString(),
-          }).catch(() => {});
-          setActiveIncident((prev) =>
-            prev && prev.id === currentIncId
-              ? { ...prev, lat: nextCoords.lat, lng: nextCoords.lng }
-              : prev
-          );
-        }
-      },
-      () => {
-        // Keep watching after a transient timeout.
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
-    );
+    const receiveFix = (position: GeolocationPosition) => {
+      if (!active || position.timestamp <= latestFixTimestamp ||
+          !isLocationEligible(new Date(position.timestamp).toISOString(), position.coords.accuracy)) return;
+      latestFixTimestamp = position.timestamp;
+      setCoords({ lat: position.coords.latitude, lng: position.coords.longitude });
+      pendingFix = position;
+      if (scheduledWrite !== undefined) return;
+      const waitMs = Math.max(0, gpsPublishIntervalMs - (Date.now() - lastGpsPushRef.current));
+      if (waitMs === 0) publishFix();
+      else scheduledWrite = window.setTimeout(publishFix, waitMs);
+    };
 
-    return () => navigator.geolocation.clearWatch(watchId);
+    const watchId = geolocation.watchPosition(receiveFix, () => {}, gpsOptions);
+    // Stationary devices may stop emitting watch updates, so refresh their last fix while visible.
+    const refreshFix = () => {
+      if (!document.hidden) geolocation.getCurrentPosition(receiveFix, () => {}, { ...gpsOptions, maximumAge: 0 });
+    };
+    const heartbeat = window.setInterval(refreshFix, 90_000);
+    document.addEventListener('visibilitychange', refreshFix);
+    return () => {
+      active = false;
+      geolocation.clearWatch(watchId);
+      window.clearTimeout(scheduledWrite);
+      window.clearInterval(heartbeat);
+      document.removeEventListener('visibilitychange', refreshFix);
+    };
   }, [shouldStreamGps, authUser?.uid]);
 
   // Listen to active eligible helpers within Ruiru pilot
@@ -1094,6 +1109,11 @@ export default function App() {
     [responses, activeIncident?.id, activeIncident?.riderId]
   );
   const comingResponsesCount = comingHelpers.length;
+  const responderLocations = useResponderLocations(
+    authUser?.uid,
+    viewMode === 'sos' && activeIncident?.status === 'active' ? comingHelpers.map(({ id }) => id) : []
+  );
+
 
   const visualState: EmergencyVisualState = useMemo(() => {
     if (sendStatus === 'ended') return 'ended';
@@ -1458,9 +1478,13 @@ export default function App() {
               {comingHelpers.length > 0 && (
                 <div className="w-full rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] bg-boda-surface dark:bg-boda-surface-dark divide-y divide-[#E5E7EB] dark:divide-[#2A3038] mb-1">
                   {comingHelpers.map((helper) => {
-                    const location = availableHelpersList.find((entry) => entry.id === helper.id);
-                    const origin = location?.updatedAt && typeof location.accuracy === 'number' &&
-                      isLocationEligible(location.updatedAt, location.accuracy) ? location : undefined;
+                    const location = responderLocations[helper.id];
+                    const origin = location && isLocationEligible(location.updatedAt, location.accuracy)
+                      ? location
+                      : undefined;
+                    const distanceKm = origin && activeIncident
+                      ? calculateDistanceKm(origin.lat, origin.lng, activeIncident.lat, activeIncident.lng)
+                      : undefined;
                     const hasPhone =
                       typeof helper.responderPhone === 'string' &&
                       helper.responderPhone.replace(/[^\d]/g, '').length >= 6;
@@ -1473,9 +1497,9 @@ export default function App() {
                           <p className="text-[15px] font-bold text-boda-ink dark:text-boda-ink-light truncate">
                             {helper.responderName || dict.helpersComingTitle}
                           </p>
-                          {typeof helper.distanceKm === 'number' && (
+                          {distanceKm !== undefined && (
                             <p className="text-[13px] text-boda-muted dark:text-boda-muted-light">
-                              {dict.awayLabel(helper.distanceKm.toFixed(1))}
+                              {dict.awayLabel(distanceKm.toFixed(1))}
                             </p>
                           )}
                           {activeIncident && (
