@@ -4,7 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, ChevronRight, MessageSquare, Mic, Phone, Square, WifiOff } from 'lucide-react';
+import { Bell, ChevronDown, ChevronRight, MessageSquare, Mic, Phone, Square, WifiOff } from 'lucide-react';
 import {
   User as FirebaseUser,
   onAuthStateChanged,
@@ -60,6 +60,7 @@ import { VoiceNotePlayer } from './components/VoiceNotePlayer';
 import { WalkieTalkieView } from './components/WalkieTalkieView';
 import { SosLocationPicker } from './components/SosLocationPicker';
 import { HelperEta } from './components/HelperEta';
+import { SosReadyScreen, SosTrackingStatus } from './components/SosScreens';
 import {
   RecordedVoiceNote,
   useVoiceRecorder,
@@ -120,6 +121,11 @@ export default function App() {
   const openAlerts = (from: 'sos' | 'settings') => {
     setAlertsReturnTo(from);
     setViewMode('alerts');
+  };
+  const [walkieReturnTo, setWalkieReturnTo] = useState<'sos' | 'settings'>('settings');
+  const openWalkieTalkie = (from: 'sos' | 'settings') => {
+    setWalkieReturnTo(from);
+    setViewMode('walkie');
   };
 
   // Rider Profile Form State
@@ -1221,10 +1227,12 @@ export default function App() {
       );
     }
 
-    const showLocationBanner =
-      visualState === 'active' ||
-      visualState === 'on_the_way' ||
-      visualState === 'arrived';
+    if (visualState === 'ready') {
+      return <SosReadyScreen dict={dict} onSend={() => void handleTriggerSos()} onWalkie={() => openWalkieTalkie('sos')} />;
+    }
+
+    const isTracking = visualState === 'active' || visualState === 'on_the_way';
+    const locationLabel = gpsStatus === 'live' ? dict.locationSharingActive : dict.sosSharedPin;
 
     let heading = dict.sendEmergencyAlert;
     let subtext = dict.tapSosHint;
@@ -1355,112 +1363,43 @@ export default function App() {
     );
 
     return (
-      <div className="flex-1 flex flex-col justify-between px-6 pt-2 pb-8">
-        {/* Slot A: Fixed-height Location Sharing Banner */}
-        <div className="h-10 flex items-center justify-center">
-          {showLocationBanner && (
-            <LocationBanner
-              label={gpsStatus === 'live' ? dict.locationSharingActive : dict.sosSharedPin}
-              liveText={gpsStatus === 'live' ? dict.liveBadge : dict.sosPinBadge}
-            />
-          )}
-        </div>
-
-        {/* Slot B: Fixed-position Heading & Supporting Copy */}
-        <div className="min-h-[96px] flex flex-col items-center justify-center text-center mt-2">
-          <div aria-live="polite" aria-atomic="true">
-            <h1 className="text-[26px] font-bold leading-[1.25] text-boda-ink dark:text-boda-ink-light text-balance">
-              {heading}
-            </h1>
-            {subtext && (
-              <p className="text-[17px] font-normal leading-[1.5] text-boda-muted dark:text-boda-muted-light mt-2 max-w-[300px] mx-auto">
-                {subtext}
-              </p>
-            )}
-          </div>
-          {(visualState === 'active' || visualState === 'on_the_way') &&
-            activeIncident?.createdAt && (
-              <p className="text-[13px] font-medium text-boda-muted dark:text-boda-muted-light mt-1 tabular-nums">
-                {dict.startedAgoLabel(
-                  formatAlertAge(activeIncident.createdAt, lang, nowMs)
-                )}
-              </p>
-            )}
-        </div>
-
-        {/* Slot C: Fixed-position 144px Circle with Two Static Rings */}
-        <div className="flex flex-col items-center justify-center my-4">
-          <EmergencyCircle
-            state={visualState}
-            onTriggerSos={() => void handleTriggerSos()}
-            disabled={visualState === 'sending'}
-            sosAriaLabel={dict.sendEmergencyAlert}
+      <main className="mx-auto flex w-full max-w-[420px] flex-1 flex-col px-6 pb-8 pt-6 sm:pt-9">
+        {isTracking ? (
+          <SosTrackingStatus
+            label={dict.sosIsActive}
+            heading={visualState === 'active' ? dict.sosActiveSubtext : heading}
+            sentTime={activeIncident?.createdAt ? dict.startedAgoLabel(formatAlertAge(activeIncident.createdAt, lang, nowMs)) : ''}
+            location={locationLabel}
           />
-        </div>
-
-        {/* Slot D: Fixed-position Bottom Action Area */}
-        <div className="min-h-[124px] flex flex-col items-center justify-start pt-2 gap-2">
-          {visualState === 'ready' && (
-            <a
-              href="tel:112"
-              className="min-h-[48px] px-6 inline-flex items-center justify-center text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light underline underline-offset-4 hover:opacity-75 transition-opacity"
-            >
-              {dict.call112}
+        ) : (
+          <>
+            {visualState === 'arrived' && <LocationBanner label={locationLabel}
+              liveText={gpsStatus === 'live' ? dict.liveBadge : dict.sosPinBadge} />}
+            <div aria-live="polite" aria-atomic="true" className="mt-6 text-center">
+              <h1 className="text-[26px] font-bold leading-tight text-balance">{heading}</h1>
+              {subtext && <p className="mx-auto mt-2 max-w-[300px] text-[17px] text-boda-muted dark:text-boda-muted-light">{subtext}</p>}
+            </div>
+            <div className="flex justify-center py-5">
+              <EmergencyCircle state={visualState} sosAriaLabel={dict.sendEmergencyAlert} />
+            </div>
+          </>
+        )}
+        <div className="mt-5 space-y-3">
+          {visualState !== 'ended' && (
+            <a href="tel:112" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-boda-ink px-4 text-[16px] font-semibold text-white hover:opacity-90 dark:bg-boda-ink-light dark:text-boda-ink">
+              <Phone aria-hidden="true" className="size-4" /> {dict.call112}
             </a>
           )}
 
-          {visualState !== 'ready' && visualState !== 'ended' && (
-            <a
-              href="tel:112"
-              className={visualState === 'failed' || visualState === 'active'
-                ? 'w-full min-h-[48px] rounded-xl bg-boda-success hover:bg-[#126E31] text-white text-[16px] font-semibold inline-flex items-center justify-center gap-2'
-                : 'min-h-[48px] px-6 inline-flex items-center justify-center gap-2 text-[16px] font-semibold underline underline-offset-4'}
-            >
-              <Phone className="w-4 h-4" />
-              <span>{dict.call112}</span>
-            </a>
-          )}
-
-          {(visualState === 'sending' || visualState === 'active') && (
+          {(visualState === 'sending' || isTracking) && (
             <>
               <button
                 type="button"
                 onClick={handleCancelSos}
-                className="min-h-[48px] px-6 inline-flex items-center justify-center text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light underline underline-offset-4 hover:opacity-75 transition-opacity"
+                className="flex min-h-12 w-full items-center justify-center rounded-xl border border-[#E0E4E7] px-4 text-[16px] font-semibold hover:bg-boda-surface dark:border-white/15 dark:hover:bg-boda-surface-dark"
               >
                 {dict.cancelSos}
               </button>
-
-              {visualState === 'active' && activeIncident && (
-                <>
-                  <div className="w-full pt-2 space-y-2">
-                    <p className="text-[14px] font-semibold text-boda-muted dark:text-boda-muted-light text-center">
-                      {dict.sosReasonPrompt}
-                    </p>
-                    <div className="grid grid-cols-2 gap-2">
-                      {SOS_REASONS.map((reasonKey) => {
-                        const isSelected = activeIncident.reason === reasonKey;
-                        return (
-                          <button
-                            key={reasonKey}
-                            type="button"
-                            onClick={() => handleSelectReason(reasonKey)}
-                            className={`min-h-[48px] px-3 rounded-xl border text-[15px] font-semibold transition-colors duration-150 ${
-                              isSelected
-                                ? 'bg-boda-sos border-[#D71920] text-white'
-                                : 'bg-white dark:bg-boda-surface-dark border-[#D1D5DB] dark:border-[#2E353E] text-boda-ink dark:text-boda-ink-light hover:bg-black/5 dark:hover:bg-white/5'
-                            }`}
-                          >
-                            {dict.reasons[reasonKey]}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {visualState === 'active' && renderVoiceNoteSection()}
 
               {visualState === 'active' && renderTrustedContactActions()}
 
@@ -1558,7 +1497,6 @@ export default function App() {
                 </div>
               )}
 
-              {renderVoiceNoteSection()}
               {renderTrustedContactActions()}
               {incidentChairman && (
                 <a
@@ -1583,6 +1521,37 @@ export default function App() {
             </div>
           )}
 
+          {isTracking && activeIncident && (
+            <details key={activeIncident.id} className="group border-t border-black/10 dark:border-white/10">
+              <summary
+                onClick={(event) => { if (isRecordingVoice) event.preventDefault(); }}
+                className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-1 py-2 text-sm font-semibold [&::-webkit-details-marker]:hidden"
+              >
+                {dict.sosAddDetails}
+                <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
+              </summary>
+              <div className="space-y-4 pb-2 pt-1">
+                <fieldset>
+                  <legend className="mb-2 text-sm font-semibold text-boda-muted dark:text-boda-muted-light">{dict.sosReasonPrompt}</legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    {SOS_REASONS.map((reason) => (
+                      <button
+                        key={reason}
+                        type="button"
+                        onClick={() => void handleSelectReason(reason)}
+                        aria-pressed={activeIncident.reason === reason}
+                        className="min-h-12 rounded-xl border border-[#DCE2E6] px-2 text-sm font-semibold aria-pressed:bg-boda-surface aria-pressed:border-boda-ink hover:bg-boda-surface dark:border-white/15 dark:aria-pressed:bg-white/10 dark:hover:bg-white/10"
+                      >
+                        {dict.reasons[reason]}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+                {renderVoiceNoteSection()}
+              </div>
+            </details>
+          )}
+
           {visualState === 'arrived' && (
             <button
               type="button"
@@ -1603,7 +1572,7 @@ export default function App() {
             </button>
           )}
         </div>
-      </div>
+      </main>
     );
   };
 
@@ -1703,6 +1672,10 @@ export default function App() {
           }
           isSettingsOpen={viewMode !== 'sos'}
           settingsAriaLabel={dict.settingsTitle}
+          walkieLabel={dict.walkieButtonLabel}
+          onWalkieClick={viewMode === 'sos' && (visualState === 'active' || visualState === 'on_the_way')
+            ? () => openWalkieTalkie('sos')
+            : undefined}
         />
 
         {!isOnline && (
@@ -1785,7 +1758,7 @@ export default function App() {
             onSaveProfile={handleSaveProfile}
             onOpenNearbyAlerts={() => openAlerts('settings')}
             nearbyAlertsCount={nearbyIncomingAlerts.length}
-            onOpenWalkieTalkie={() => setViewMode('walkie')}
+            onOpenWalkieTalkie={() => openWalkieTalkie('settings')}
             walkieEnabled={walkie.isEnabled}
             walkiePeersCount={walkie.peers.length}
             onOpenHistory={handleOpenHistory}
@@ -1812,7 +1785,8 @@ export default function App() {
             onStopPtt={walkie.stopPtt}
             onToggleOpenMic={walkie.toggleOpenMic}
             onToggleSpeakerMute={walkie.toggleSpeakerMute}
-            onBack={() => setViewMode('settings')}
+            backLabel={walkieReturnTo === 'sos' ? dict.backToSos : dict.backToSettings}
+            onBack={() => setViewMode(walkieReturnTo)}
           />
         ) : viewMode === 'alerts' ? (
           <IncomingAlertsView

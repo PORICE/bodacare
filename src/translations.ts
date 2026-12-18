@@ -8,6 +8,7 @@ export interface Translations {
   sendingSos: string;
   sosIsActive: string;
   sosActiveSubtext: string;
+  sosAddDetails: string;
   sosNotSent: string;
   sosNotSentSubtext: string;
   sosUnconfirmed: string;
@@ -265,6 +266,7 @@ export const translations: Record<Language, Translations> = {
     sendingSos: 'Sending SOS…',
     sosIsActive: 'SOS is active',
     sosActiveSubtext: 'Waiting for someone to respond.',
+    sosAddDetails: 'Add details',
     sosNotSent: 'SOS not sent',
     sosUnconfirmed: 'SOS not yet confirmed',
     responseSending: "Sending response…",
@@ -524,6 +526,7 @@ export const translations: Record<Language, Translations> = {
     sendingSos: 'Tunatuma arifa ya dharura…',
     sosIsActive: 'Arifa ya dharura imetumwa',
     sosActiveSubtext: 'Tunasubiri mtu ajibu.',
+    sosAddDetails: 'Ongeza maelezo',
     sosNotSent: 'Arifa haijatumwa',
     sosUnconfirmed: 'SOS bado haijathibitishwa',
     responseSending: "Tunatuma jibu lako…",

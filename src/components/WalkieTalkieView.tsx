@@ -24,6 +24,7 @@ interface WalkieTalkieViewProps {
   onStopPtt: () => void;
   onToggleOpenMic: () => void;
   onToggleSpeakerMute: () => void;
+  backLabel: string;
   onBack: () => void;
 }
 
@@ -44,6 +45,7 @@ export const WalkieTalkieView: React.FC<WalkieTalkieViewProps> = ({
   onStopPtt,
   onToggleOpenMic,
   onToggleSpeakerMute,
+  backLabel,
   onBack,
 }) => {
   const statusCopy = !isEnabled
@@ -65,7 +67,7 @@ export const WalkieTalkieView: React.FC<WalkieTalkieViewProps> = ({
           className="min-h-[48px] -ml-2 px-2 inline-flex items-center gap-1.5 text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light hover:opacity-75 transition-opacity"
         >
           <ArrowLeft className="w-5 h-5" />
-          <span>{dict.backToSettings}</span>
+          <span>{backLabel}</span>
         </button>
 
         {isEnabled && (
