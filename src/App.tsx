@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, ChevronRight, MessageSquare, Phone } from 'lucide-react';
+import { Bell, ChevronRight, MessageSquare, Mic, Phone, Radio, Square, WifiOff } from 'lucide-react';
 import {
   User as FirebaseUser,
   onAuthStateChanged,
@@ -30,6 +30,7 @@ import { auth, db, googleProvider, testConnection } from './firebase';
 import { Language, SosReason, translations } from './translations';
 import {
   RUIRU_DEFAULT_COORDS,
+  RUIRU_STAGE_PRESETS,
   StageChairmanContact,
   calculateDistanceKm,
   findLocalStageChairman,
@@ -37,19 +38,40 @@ import {
   formatTelHref,
   formatWhatsAppHref,
   getGoogleMapsPinUrl,
+  isIncidentExpired,
   isLocationEligible,
+  resolveStageFallbackCoords,
+  formatAlertAge,
 } from './utils/geo';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { Header } from './components/Header';
 import { LocationBanner } from './components/LocationBanner';
 import { EmergencyCircle, EmergencyVisualState } from './components/EmergencyCircle';
 import { SettingsView } from './components/SettingsView';
+import { QuickSetupView } from './components/QuickSetupView';
 import { IncidentItem, IncomingAlertsView } from './components/IncomingAlertsView';
 import {
   EmergencyHistoryView,
   HistoryIncidentItem,
 } from './components/EmergencyHistoryView';
+import { PracticeDrillView } from './components/PracticeDrillView';
+import { ChairmanMetricsView } from './components/ChairmanMetricsView';
+import { VoiceNotePlayer } from './components/VoiceNotePlayer';
+import { WalkieTalkieView } from './components/WalkieTalkieView';
+import {
+  RecordedVoiceNote,
+  useVoiceRecorder,
+} from './hooks/useVoiceRecorder';
+import { useWalkieTalkie } from './hooks/useWalkieTalkie';
 
-type ViewMode = 'sos' | 'settings' | 'alerts' | 'history';
+type ViewMode =
+  | 'sos'
+  | 'settings'
+  | 'alerts'
+  | 'history'
+  | 'drill'
+  | 'metrics'
+  | 'walkie';
 
 const SOS_REASONS: SosReason[] = ['accident', 'security', 'medical', 'breakdown'];
 
@@ -108,6 +130,13 @@ export default function App() {
   const [coords, setCoords] = useState<{ lat: number; lng: number }>(
     RUIRU_DEFAULT_COORDS
   );
+  const [gpsStatus, setGpsStatus] = useState<'checking' | 'live' | 'unavailable'>(
+    'checking'
+  );
+  const lastGpsPushRef = useRef<number>(0);
+
+  // Online Connectivity State
+  const isOnline = useOnlineStatus();
 
   // Active SOS State
   const [activeIncident, setActiveIncident] = useState<IncidentItem | null>(null);
@@ -124,8 +153,17 @@ export default function App() {
   const activeIncidentIdRef = useRef<string | null>(null);
   activeIncidentIdRef.current = activeIncident?.id ?? null;
 
-  // Responder Nearby Alerts State
+  // Responder Nearby Alerts & Live Eligible Helpers State
   const [activeIncidentsList, setActiveIncidentsList] = useState<IncidentItem[]>([]);
+  const [availableHelpersList, setAvailableHelpersList] = useState<
+    Array<{
+      id: string;
+      lat: number;
+      lng: number;
+      updatedAt?: string;
+      accuracy?: number;
+    }>
+  >([]);
   const [myResponsesByIncident, setMyResponsesByIncident] = useState<
     Record<string, 'coming' | 'cant_help' | undefined>
   >({});
@@ -144,6 +182,68 @@ export default function App() {
   const [historyItems, setHistoryItems] = useState<HistoryIncidentItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState(false);
+
+  // Stage Chairman Pilot Metrics State
+  const [metricsItems, setMetricsItems] = useState<HistoryIncidentItem[]>([]);
+  const [metricsLoading, setMetricsLoading] = useState(false);
+  const [metricsError, setMetricsError] = useState(false);
+
+  // Alert Age Tick & 2-Hour Auto-Expiry State
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [autoExpiredNotice, setAutoExpiredNotice] = useState(false);
+  const autoExpiringIdsRef = useRef<Set<string>>(new Set());
+
+  // Quick SOS Voice Note State
+  const [pendingVoiceNote, setPendingVoiceNote] =
+    useState<RecordedVoiceNote | null>(null);
+  const pendingVoiceNoteRef = useRef<RecordedVoiceNote | null>(null);
+
+  const handleVoiceNoteRecorded = (note: RecordedVoiceNote) => {
+    const targetId = activeIncidentIdRef.current;
+    if (targetId) {
+      pendingVoiceNoteRef.current = null;
+      setPendingVoiceNote(null);
+      setActiveIncident((prev) =>
+        prev && prev.id === targetId
+          ? {
+              ...prev,
+              voiceNoteDataUrl: note.dataUrl,
+              voiceNoteDurationSec: note.durationSec,
+            }
+          : prev
+      );
+      updateDoc(doc(db, 'incidents', targetId), {
+        voiceNoteDataUrl: note.dataUrl,
+        voiceNoteDurationSec: note.durationSec,
+        updatedAt: new Date().toISOString(),
+      }).catch((err) => {
+        console.error('Voice note save error:', err);
+      });
+    } else {
+      pendingVoiceNoteRef.current = note;
+      setPendingVoiceNote(note);
+    }
+  };
+
+  const {
+    isRecording: isRecordingVoice,
+    elapsedSec: voiceElapsedSec,
+    errorType: voiceErrorType,
+    clearError: clearVoiceError,
+    startRecording: startVoiceRecording,
+    stopRecording: stopVoiceRecording,
+    cancelRecording: cancelVoiceRecording,
+  } = useVoiceRecorder(handleVoiceNoteRecorded);
+
+  // 5 km Open-Call Walkie-Talkie Channel
+  const walkie = useWalkieTalkie({
+    uid: authUser?.uid ?? null,
+    name: userProfile?.name || nameInput || 'Ruiru Rider',
+    stage: userProfile?.stage || stageInput || '',
+    lat: coords.lat,
+    lng: coords.lng,
+    isOnline,
+  });
 
   // Google Maps Demo Key Quota Banner State
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
@@ -211,6 +311,10 @@ export default function App() {
         setActiveIncident(null);
         setRegisteredChairmen([]);
         setIsChairman(false);
+        cancelVoiceRecording();
+        walkie.disableWalkie();
+        pendingVoiceNoteRef.current = null;
+        setPendingVoiceNote(null);
         seenIncomingIdsRef.current.clear();
         initialIncidentsLoadedRef.current = false;
         setSendStatus('idle');
@@ -253,9 +357,14 @@ export default function App() {
     loadRegisteredChairmen();
   }, [authUser?.uid, activeIncident?.id]);
 
-  // Refresh location quietly while app is open & user is authenticated
+  // Refresh location on mount and stream live GPS updates while available or during active SOS
   useEffect(() => {
-    if (!authUser || !navigator.geolocation) return;
+    if (!authUser) return;
+    if (!navigator.geolocation) {
+      setGpsStatus('unavailable');
+      return;
+    }
+
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const nextCoords = {
@@ -263,18 +372,134 @@ export default function App() {
           lng: pos.coords.longitude,
         };
         setCoords(nextCoords);
+        setGpsStatus('live');
         if (isLocationEligible(new Date().toISOString(), pos.coords.accuracy)) {
           updateDoc(doc(db, 'users', authUser.uid), {
             lat: nextCoords.lat,
             lng: nextCoords.lng,
+            accuracy: pos.coords.accuracy,
             updatedAt: new Date().toISOString(),
           }).catch(() => {});
         }
       },
-      () => {},
-      { enableHighAccuracy: false, timeout: 4000, maximumAge: 60000 }
+      () => {
+        setGpsStatus('unavailable');
+        const fallback = resolveStageFallbackCoords(
+          stageInput || userProfile?.stage
+        );
+        setCoords({ lat: fallback.lat, lng: fallback.lng });
+      },
+      { enableHighAccuracy: false, timeout: 4500, maximumAge: 60000 }
     );
   }, [authUser?.uid]);
+
+  const shouldStreamGps =
+    Boolean(authUser) &&
+    (isAvailable ||
+      activeIncident?.status === 'active' ||
+      activeIncident?.status === 'arrived');
+
+  useEffect(() => {
+    if (!shouldStreamGps || !authUser || !navigator.geolocation) return;
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const nextCoords = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        };
+        setCoords(nextCoords);
+        setGpsStatus('live');
+
+        const now = Date.now();
+        if (now - lastGpsPushRef.current < 15000) return;
+        lastGpsPushRef.current = now;
+
+        const nowIso = new Date().toISOString();
+        if (isLocationEligible(nowIso, pos.coords.accuracy)) {
+          updateDoc(doc(db, 'users', authUser.uid), {
+            lat: nextCoords.lat,
+            lng: nextCoords.lng,
+            accuracy: pos.coords.accuracy,
+            updatedAt: nowIso,
+          }).catch(() => {});
+        }
+
+        const currentIncId = activeIncidentIdRef.current;
+        if (currentIncId) {
+          updateDoc(doc(db, 'incidents', currentIncId), {
+            lat: nextCoords.lat,
+            lng: nextCoords.lng,
+            updatedAt: nowIso,
+          }).catch(() => {});
+          setActiveIncident((prev) =>
+            prev && prev.id === currentIncId
+              ? { ...prev, lat: nextCoords.lat, lng: nextCoords.lng }
+              : prev
+          );
+        }
+      },
+      () => {
+        setGpsStatus('unavailable');
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [shouldStreamGps, authUser?.uid]);
+
+  // Listen to active eligible helpers within Ruiru pilot
+  useEffect(() => {
+    if (!authUser) {
+      setAvailableHelpersList([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'users'),
+      where('availableForHelp', '==', true),
+      limit(50)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const list: Array<{
+          id: string;
+          lat: number;
+          lng: number;
+          updatedAt?: string;
+          accuracy?: number;
+        }> = [];
+        snapshot.forEach((docSnap) => {
+          const d = docSnap.data();
+          if (typeof d.lat === 'number' && typeof d.lng === 'number') {
+            list.push({
+              id: docSnap.id,
+              lat: d.lat,
+              lng: d.lng,
+              updatedAt: d.updatedAt,
+              accuracy: typeof d.accuracy === 'number' ? d.accuracy : undefined,
+            });
+          }
+        });
+        setAvailableHelpersList(list);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [authUser?.uid]);
+
+  // Live 30s clock tick for alert ages and 2-hour auto-expiry
+  useEffect(() => {
+    if (
+      !authUser ||
+      (!activeIncident && viewMode !== 'alerts' && viewMode !== 'metrics')
+    ) {
+      return;
+    }
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, [authUser, activeIncident?.id, viewMode]);
 
   // Listen to active/arrived incidents (for both Rider recovery & Community Alerts)
   useEffect(() => {
@@ -293,8 +518,28 @@ export default function App() {
         });
         setActiveIncidentsList(list);
 
-        // Restore or sync rider's own active/arrived incident
-        const ownActive = list.find((inc) => inc.riderId === authUser.uid);
+        // Silently close rider's own stale (>2h) incident if encountered on startup
+        const ownStale = list.find(
+          (inc) =>
+            inc.riderId === authUser.uid &&
+            isIncidentExpired(inc.createdAt) &&
+            inc.id !== activeIncidentIdRef.current
+        );
+        if (ownStale && !autoExpiringIdsRef.current.has(ownStale.id)) {
+          autoExpiringIdsRef.current.add(ownStale.id);
+          updateDoc(doc(db, 'incidents', ownStale.id), {
+            status: 'resolved',
+            locationSharingActive: false,
+            autoExpired: true,
+            updatedAt: new Date().toISOString(),
+          }).catch(() => {});
+        }
+
+        // Restore or sync rider's own non-expired active/arrived incident
+        const ownActive = list.find(
+          (inc) =>
+            inc.riderId === authUser.uid && !isIncidentExpired(inc.createdAt)
+        );
         if (ownActive) {
           setActiveIncident(ownActive);
           pendingIncidentIdRef.current = ownActive.id;
@@ -314,6 +559,37 @@ export default function App() {
     );
     return () => unsub();
   }, [authUser?.uid]);
+
+  // Auto-expire currently active SOS after 2 hours
+  useEffect(() => {
+    if (!authUser || !activeIncident) return;
+    if (
+      activeIncident.status !== 'active' &&
+      activeIncident.status !== 'arrived'
+    ) {
+      return;
+    }
+    if (!isIncidentExpired(activeIncident.createdAt, nowMs)) return;
+
+    const targetId = activeIncident.id;
+    if (autoExpiringIdsRef.current.has(targetId)) return;
+    autoExpiringIdsRef.current.add(targetId);
+
+    pendingIncidentIdRef.current = null;
+    setAutoExpiredNotice(true);
+    setSendStatus('ended');
+    setActiveIncident(null);
+    setResponses([]);
+
+    updateDoc(doc(db, 'incidents', targetId), {
+      status: 'resolved',
+      locationSharingActive: false,
+      autoExpired: true,
+      updatedAt: new Date().toISOString(),
+    }).catch((err) => {
+      console.error('Auto-expire error:', err);
+    });
+  }, [authUser?.uid, activeIncident, nowMs]);
 
   // Listen to responses for the rider's active incident
   useEffect(() => {
@@ -403,15 +679,26 @@ export default function App() {
   const handleSaveProfile = async (): Promise<boolean> => {
     if (!authUser) return false;
     try {
+      const trimmedStage = stageInput.trim().slice(0, 100);
+      let nextCoords = coords;
+      if (gpsStatus !== 'live' && trimmedStage) {
+        const stageFallback = resolveStageFallbackCoords(trimmedStage);
+        if (stageFallback.matchedStage) {
+          nextCoords = { lat: stageFallback.lat, lng: stageFallback.lng };
+          setCoords(nextCoords);
+        }
+      }
+
       const updated = {
         name: nameInput.trim().slice(0, 100) || 'Ruiru Rider',
         phone: phoneInput.trim().slice(0, 32) || '+254 700 000000',
-        stage: stageInput.trim().slice(0, 100),
+        stage: trimmedStage,
         trustedContactPhone: trustedPhone.trim().slice(0, 32),
         availableForHelp: isAvailable,
         role: isChairman ? 'chairman' : 'rider',
-        lat: coords.lat,
-        lng: coords.lng,
+        setupCompleted: true,
+        lat: nextCoords.lat,
+        lng: nextCoords.lng,
         updatedAt: new Date().toISOString(),
       };
       await updateDoc(doc(db, 'users', authUser.uid), updated);
@@ -439,7 +726,14 @@ export default function App() {
   const handleTriggerSos = async () => {
     if (!authUser || sendStatus === 'sending') return;
 
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try {
+        navigator.vibrate(80);
+      } catch {}
+    }
+
     // Show "Sending SOS..." immediately
+    setAutoExpiredNotice(false);
     setSendStatus('sending');
     setTrustedSmsState('none');
 
@@ -456,7 +750,7 @@ export default function App() {
     const incidentId = pendingIncidentIdRef.current;
 
     try {
-      // Short timeout GPS fix
+      // Short timeout GPS fix, falling back to stage coordinates if GPS is blocked
       let lat = coords.lat;
       let lng = coords.lng;
       if (navigator.geolocation) {
@@ -471,13 +765,22 @@ export default function App() {
           lat = position.coords.latitude;
           lng = position.coords.longitude;
           setCoords({ lat, lng });
+          setGpsStatus('live');
         } catch {
-          // Use recent fix
+          setGpsStatus('unavailable');
+          const stageFallback = resolveStageFallbackCoords(
+            userProfile?.stage || stageInput
+          );
+          if (stageFallback.matchedStage) {
+            lat = stageFallback.lat;
+            lng = stageFallback.lng;
+            setCoords({ lat, lng });
+          }
         }
       }
 
-      const hasTrusted = Boolean(userProfile?.trustedContactPhone?.trim());
       const nowIso = new Date().toISOString();
+      const attachedBeforeWrite = pendingVoiceNoteRef.current;
 
       const incidentPayload: Omit<IncidentItem, 'id'> & {
         riderPhone: string;
@@ -497,6 +800,12 @@ export default function App() {
         respondersComingCount: 0,
         trustedContactPhone: userProfile?.trustedContactPhone || '',
         trustedContactSmsStatus: 'none',
+        ...(attachedBeforeWrite
+          ? {
+              voiceNoteDataUrl: attachedBeforeWrite.dataUrl,
+              voiceNoteDurationSec: attachedBeforeWrite.durationSec,
+            }
+          : {}),
         createdAt: nowIso,
         updatedAt: nowIso,
       };
@@ -509,11 +818,56 @@ export default function App() {
         ),
       ]);
 
-      setActiveIncident({ id: incidentId, ...incidentPayload });
+      let finalIncident: IncidentItem = { id: incidentId, ...incidentPayload };
+      const attachedDuringWrite = pendingVoiceNoteRef.current;
+      if (attachedDuringWrite && !attachedBeforeWrite) {
+        finalIncident = {
+          ...finalIncident,
+          voiceNoteDataUrl: attachedDuringWrite.dataUrl,
+          voiceNoteDurationSec: attachedDuringWrite.durationSec,
+        };
+        updateDoc(doc(db, 'incidents', incidentId), {
+          voiceNoteDataUrl: attachedDuringWrite.dataUrl,
+          voiceNoteDurationSec: attachedDuringWrite.durationSec,
+          updatedAt: new Date().toISOString(),
+        }).catch(() => {});
+      }
+      pendingVoiceNoteRef.current = null;
+      setPendingVoiceNote(null);
+
+      setActiveIncident(finalIncident);
       setTrustedSmsState('none');
       setSendStatus('sent');
     } catch {
       setSendStatus('failed');
+    }
+  };
+
+  const handleTriggerSosWithVoice = () => {
+    clearVoiceError();
+    handleTriggerSos();
+    startVoiceRecording();
+  };
+
+  const handleRemoveVoiceNote = async () => {
+    pendingVoiceNoteRef.current = null;
+    setPendingVoiceNote(null);
+    clearVoiceError();
+    if (!activeIncident?.id) return;
+    const targetId = activeIncident.id;
+    setActiveIncident((prev) =>
+      prev && prev.id === targetId
+        ? { ...prev, voiceNoteDataUrl: null, voiceNoteDurationSec: null }
+        : prev
+    );
+    try {
+      await updateDoc(doc(db, 'incidents', targetId), {
+        voiceNoteDataUrl: null,
+        voiceNoteDurationSec: null,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      console.error('Remove voice note error:', err);
     }
   };
 
@@ -530,7 +884,11 @@ export default function App() {
   // Cancel SOS (accidental tap -> returns to Ready screen)
   const handleCancelSos = async () => {
     const idToCancel = activeIncident?.id || pendingIncidentIdRef.current;
+    cancelVoiceRecording();
+    pendingVoiceNoteRef.current = null;
+    setPendingVoiceNote(null);
     pendingIncidentIdRef.current = null;
+    setAutoExpiredNotice(false);
     setActiveIncident(null);
     setResponses([]);
     setSendStatus('idle');
@@ -567,7 +925,11 @@ export default function App() {
   const handleEndEmergency = async () => {
     if (!activeIncident) return;
     const targetId = activeIncident.id;
+    cancelVoiceRecording();
+    pendingVoiceNoteRef.current = null;
+    setPendingVoiceNote(null);
     pendingIncidentIdRef.current = null;
+    setAutoExpiredNotice(false);
     setSendStatus('ended');
     setActiveIncident(null);
     setResponses([]);
@@ -585,7 +947,11 @@ export default function App() {
 
   // Screen 5 Home -> Screen 1
   const handleGoHome = () => {
+    cancelVoiceRecording();
+    pendingVoiceNoteRef.current = null;
+    setPendingVoiceNote(null);
     pendingIncidentIdRef.current = null;
+    setAutoExpiredNotice(false);
     setActiveIncident(null);
     setResponses([]);
     setSendStatus('idle');
@@ -640,6 +1006,47 @@ export default function App() {
   const handleOpenHistory = () => {
     setViewMode('history');
     loadHistory();
+  };
+
+  // Load Stage Chairman pilot metrics on demand
+  const loadChairmanMetrics = async () => {
+    if (!authUser) return;
+    setMetricsLoading(true);
+    setMetricsError(false);
+    try {
+      const targetStage = (userProfile?.stage || stageInput || '').trim();
+      const q = targetStage
+        ? query(
+            collection(db, 'incidents'),
+            where('stage', '==', targetStage),
+            limit(50)
+          )
+        : query(
+            collection(db, 'incidents'),
+            where('status', 'in', ['active', 'arrived', 'resolved', 'cancelled']),
+            limit(50)
+          );
+      const snapshot = await getDocs(q);
+      const list: HistoryIncidentItem[] = [];
+      snapshot.forEach((docSnap) => {
+        list.push({
+          id: docSnap.id,
+          ...(docSnap.data() as Omit<HistoryIncidentItem, 'id'>),
+        });
+      });
+      list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      setMetricsItems(list);
+    } catch (err) {
+      console.error('Chairman metrics load error:', err);
+      setMetricsError(true);
+    } finally {
+      setMetricsLoading(false);
+    }
+  };
+
+  const handleOpenChairmanMetrics = () => {
+    setViewMode('metrics');
+    loadChairmanMetrics();
   };
 
   // Responder actions
@@ -713,23 +1120,25 @@ export default function App() {
     return 'ready';
   }, [sendStatus, activeIncident, comingResponsesCount]);
 
-  // Nearby active alerts count (within 5.00 km and not dismissed)
+  // Nearby active alerts count (within 5.00 km, non-expired, and not dismissed)
   const nearbyAlertsCount = useMemo(() => {
     return activeIncidentsList.filter((inc) => {
+      if (isIncidentExpired(inc.createdAt, nowMs)) return false;
       if (myResponsesByIncident[inc.id] === 'cant_help') return false;
       return calculateDistanceKm(coords.lat, coords.lng, inc.lat, inc.lng) <= 5.0;
     }).length;
-  }, [activeIncidentsList, coords, myResponsesByIncident]);
+  }, [activeIncidentsList, coords, myResponsesByIncident, nowMs]);
 
   // Nearby alerts from other riders for top banner & browser notifications
   const nearbyIncomingAlerts = useMemo(() => {
     if (!authUser) return [];
     return activeIncidentsList.filter((inc) => {
       if (inc.riderId === authUser.uid) return false;
+      if (isIncidentExpired(inc.createdAt, nowMs)) return false;
       if (myResponsesByIncident[inc.id] === 'cant_help') return false;
       return calculateDistanceKm(coords.lat, coords.lng, inc.lat, inc.lng) <= 5.0;
     });
-  }, [activeIncidentsList, authUser, coords, myResponsesByIncident]);
+  }, [activeIncidentsList, authUser, coords, myResponsesByIncident, nowMs]);
 
   // Notify helper with a privacy-preserving browser notification on newly incoming SOS within 5 km
   useEffect(() => {
@@ -744,25 +1153,63 @@ export default function App() {
     );
     freshAlerts.forEach((inc) => seenIncomingIdsRef.current.add(inc.id));
 
-    if (
-      freshAlerts.length > 0 &&
-      typeof window !== 'undefined' &&
-      'Notification' in window &&
-      Notification.permission === 'granted'
-    ) {
-      try {
-        const n = new Notification(dict.notifTitle, {
-          body: dict.notifBody,
-          tag: `bodacare-sos-${freshAlerts[0].id}`,
-        });
-        n.onclick = () => {
-          window.focus();
-          setViewMode('alerts');
-          n.close();
-        };
-      } catch {}
+    if (freshAlerts.length > 0) {
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try {
+          navigator.vibrate([300, 150, 300, 150, 400]);
+        } catch {}
+      }
+
+      if (
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          const n = new Notification(dict.notifTitle, {
+            body: dict.notifBody,
+            tag: `bodacare-sos-${freshAlerts[0].id}`,
+          });
+          n.onclick = () => {
+            window.focus();
+            setViewMode('alerts');
+            n.close();
+          };
+        } catch {}
+      }
     }
   }, [nearbyIncomingAlerts, authUser, isAvailable, dict.notifTitle, dict.notifBody]);
+
+  // Live count of eligible active helpers within 5.00 km (fresh fix <= 5 min, <= 250 m)
+  const eligibleHelpersCount = useMemo(() => {
+    const targetLat = activeIncident?.lat ?? coords.lat;
+    const targetLng = activeIncident?.lng ?? coords.lng;
+    return availableHelpersList.filter((h) => {
+      if (authUser && h.id === authUser.uid) return false;
+      if (!isLocationEligible(h.updatedAt, h.accuracy)) return false;
+      return calculateDistanceKm(targetLat, targetLng, h.lat, h.lng) <= 5.0;
+    }).length;
+  }, [availableHelpersList, activeIncident?.lat, activeIncident?.lng, coords.lat, coords.lng, authUser?.uid]);
+
+  const handleSelectFallbackStageForIncident = async (stageName: string) => {
+    if (!activeIncident || !stageName) return;
+    const fallback = resolveStageFallbackCoords(stageName);
+    setStageInput(stageName);
+    setCoords({ lat: fallback.lat, lng: fallback.lng });
+    setActiveIncident((prev) =>
+      prev
+        ? { ...prev, stage: stageName, lat: fallback.lat, lng: fallback.lng }
+        : prev
+    );
+    try {
+      await updateDoc(doc(db, 'incidents', activeIncident.id), {
+        stage: stageName,
+        lat: fallback.lat,
+        lng: fallback.lng,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch {}
+  };
 
   const comingHelpers = useMemo(
     () => responses.filter((r) => r.status === 'coming'),
@@ -819,7 +1266,9 @@ export default function App() {
       subtext = dict.helpHasArrivedSubtext;
     } else if (visualState === 'ended') {
       heading = dict.emergencyEnded;
-      subtext = dict.locationSharingStopped;
+      subtext = autoExpiredNotice
+        ? dict.alertExpiredNotice
+        : dict.locationSharingStopped;
     }
 
     const effectiveTrustedPhone = (
@@ -871,6 +1320,60 @@ export default function App() {
       );
     };
 
+    const attachedVoiceUrl =
+      activeIncident?.voiceNoteDataUrl || pendingVoiceNote?.dataUrl || null;
+    const attachedVoiceDuration =
+      activeIncident?.voiceNoteDurationSec ?? pendingVoiceNote?.durationSec;
+
+    const renderVoiceNoteSection = () => (
+      <div className="w-full pt-1 space-y-1.5">
+        <p className="text-[13px] font-semibold text-[#626675] dark:text-[#9CA3AF] text-center">
+          {dict.voiceNoteTitle}
+        </p>
+
+        {isRecordingVoice ? (
+          <div className="w-full p-2.5 rounded-xl border border-[#D71920] bg-[#FFF8F8] dark:bg-[#23181A] flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-[14px] font-semibold text-[#D71920] tabular-nums min-w-0">
+              <Mic className="w-4 h-4 shrink-0" />
+              <span className="truncate">{dict.recordingVoice(voiceElapsedSec)}</span>
+            </span>
+            <button
+              type="button"
+              onClick={stopVoiceRecording}
+              className="min-h-[48px] px-3.5 rounded-xl bg-[#D71920] hover:bg-[#B8141A] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+            >
+              <Square className="w-3.5 h-3.5 fill-current" />
+              <span>{dict.stopRecording}</span>
+            </button>
+          </div>
+        ) : attachedVoiceUrl ? (
+          <VoiceNotePlayer
+            dict={dict}
+            src={attachedVoiceUrl}
+            durationSec={attachedVoiceDuration ?? undefined}
+            onRemove={handleRemoveVoiceNote}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={startVoiceRecording}
+            className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[#15172B] dark:text-[#F4F5F7] text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+          >
+            <Mic className="w-4 h-4 text-[#D71920]" />
+            <span>{dict.recordVoiceNote}</span>
+          </button>
+        )}
+
+        {voiceErrorType && (
+          <p className="text-[13px] text-[#626675] dark:text-[#9CA3AF] text-center">
+            {voiceErrorType === 'size'
+              ? dict.voiceRecordingTooLarge
+              : dict.voiceRecordingError}
+          </p>
+        )}
+      </div>
+    );
+
     return (
       <div className="flex-1 flex flex-col justify-between px-6 pt-2 pb-8">
         {/* Slot A: Fixed-height Location Sharing Banner */}
@@ -891,6 +1394,14 @@ export default function App() {
           <p className="text-[16px] font-normal leading-[1.5] text-[#626675] dark:text-[#9CA3AF] mt-2 max-w-[300px]">
             {subtext}
           </p>
+          {(visualState === 'active' || visualState === 'on_the_way') &&
+            activeIncident?.createdAt && (
+              <p className="text-[13px] font-medium text-[#626675] dark:text-[#9CA3AF] mt-1 tabular-nums">
+                {dict.startedAgoLabel(
+                  formatAlertAge(activeIncident.createdAt, lang, nowMs)
+                )}
+              </p>
+            )}
         </div>
 
         {/* Slot C: Fixed-position 144px Circle with Two Static Rings */}
@@ -906,12 +1417,36 @@ export default function App() {
         {/* Slot D: Fixed-position Bottom Action Area */}
         <div className="min-h-[124px] flex flex-col items-center justify-start pt-2 gap-2">
           {visualState === 'ready' && (
-            <a
-              href="tel:112"
-              className="min-h-[48px] px-6 inline-flex items-center justify-center text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] underline underline-offset-4 hover:opacity-75 transition-opacity"
-            >
-              {dict.call112}
-            </a>
+            <>
+              <div className="w-full grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleTriggerSosWithVoice}
+                  className="min-h-[48px] px-3 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[#15172B] dark:text-[#F4F5F7] text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                >
+                  <Mic className="w-4 h-4 text-[#D71920] shrink-0" />
+                  <span className="truncate">{dict.sosWithVoice}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('walkie')}
+                  className={`min-h-[48px] px-3 rounded-xl border text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    walkie.isEnabled
+                      ? 'border-[#16843B] bg-[#EBF9F1] dark:bg-[#14281D] text-[#16843B] dark:text-[#4ADE80]'
+                      : 'border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[#15172B] dark:text-[#F4F5F7] hover:bg-black/5 dark:hover:bg-white/5'
+                  }`}
+                >
+                  <Radio className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{dict.walkieButtonLabel}</span>
+                </button>
+              </div>
+              <a
+                href="tel:112"
+                className="min-h-[48px] px-6 inline-flex items-center justify-center text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] underline underline-offset-4 hover:opacity-75 transition-opacity"
+              >
+                {dict.call112}
+              </a>
+            </>
           )}
 
           {(visualState === 'sending' || visualState === 'active') && (
@@ -925,31 +1460,85 @@ export default function App() {
               </button>
 
               {visualState === 'active' && activeIncident && (
-                <div className="w-full pt-2 space-y-2">
-                  <p className="text-[14px] font-semibold text-[#626675] dark:text-[#9CA3AF] text-center">
-                    {dict.sosReasonPrompt}
+                <>
+                  <p
+                    className={`text-[14px] font-semibold text-center ${
+                      eligibleHelpersCount > 0
+                        ? 'text-[#16843B] dark:text-[#4ADE80]'
+                        : 'text-[#626675] dark:text-[#9CA3AF]'
+                    }`}
+                  >
+                    {eligibleHelpersCount > 0
+                      ? dict.eligibleHelpersNearby(eligibleHelpersCount)
+                      : dict.noNearbyRespondersNote}
                   </p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {SOS_REASONS.map((reasonKey) => {
-                      const isSelected = activeIncident.reason === reasonKey;
-                      return (
-                        <button
-                          key={reasonKey}
-                          type="button"
-                          onClick={() => handleSelectReason(reasonKey)}
-                          className={`min-h-[48px] px-3 rounded-xl border text-[15px] font-semibold transition-colors duration-150 ${
-                            isSelected
-                              ? 'bg-[#D71920] border-[#D71920] text-white'
-                              : 'bg-white dark:bg-[#1D2227] border-[#D1D5DB] dark:border-[#2E353E] text-[#15172B] dark:text-[#F4F5F7] hover:bg-black/5 dark:hover:bg-white/5'
-                          }`}
-                        >
-                          {dict.reasons[reasonKey]}
-                        </button>
-                      );
-                    })}
+
+                  {gpsStatus === 'unavailable' && (
+                    <div className="w-full pt-1 space-y-1.5">
+                      <label
+                        htmlFor="active-stage-fallback"
+                        className="block text-[13px] font-semibold text-[#626675] dark:text-[#9CA3AF] text-center"
+                      >
+                        {activeIncident.stage
+                          ? dict.gpsStageFallbackNotice(activeIncident.stage)
+                          : dict.updateStagePinPrompt}
+                      </label>
+                      <select
+                        id="active-stage-fallback"
+                        value={
+                          RUIRU_STAGE_PRESETS.includes(
+                            (activeIncident.stage || '') as (typeof RUIRU_STAGE_PRESETS)[number]
+                          )
+                            ? activeIncident.stage
+                            : ''
+                        }
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            handleSelectFallbackStageForIncident(e.target.value);
+                          }
+                        }}
+                        className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[15px] text-[#15172B] dark:text-[#F4F5F7]"
+                      >
+                        <option value="">{dict.updateStagePinPrompt}</option>
+                        {RUIRU_STAGE_PRESETS.map((preset) => (
+                          <option key={preset} value={preset}>
+                            {preset}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="w-full pt-2 space-y-2">
+                    <p className="text-[14px] font-semibold text-[#626675] dark:text-[#9CA3AF] text-center">
+                      {dict.sosReasonPrompt}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {SOS_REASONS.map((reasonKey) => {
+                        const isSelected = activeIncident.reason === reasonKey;
+                        return (
+                          <button
+                            key={reasonKey}
+                            type="button"
+                            onClick={() => handleSelectReason(reasonKey)}
+                            className={`min-h-[48px] px-3 rounded-xl border text-[15px] font-semibold transition-colors duration-150 ${
+                              isSelected
+                                ? 'bg-[#D71920] border-[#D71920] text-white'
+                                : 'bg-white dark:bg-[#1D2227] border-[#D1D5DB] dark:border-[#2E353E] text-[#15172B] dark:text-[#F4F5F7] hover:bg-black/5 dark:hover:bg-white/5'
+                            }`}
+                          >
+                            {dict.reasons[reasonKey]}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                </>
               )}
+
+              {visualState === 'sending' && isRecordingVoice && renderVoiceNoteSection()}
+
+              {visualState === 'active' && renderVoiceNoteSection()}
 
               {visualState === 'active' && renderTrustedContactActions()}
 
@@ -974,7 +1563,11 @@ export default function App() {
                   )}
                   <a
                     href="tel:112"
-                    className="min-h-[48px] px-6 inline-flex items-center justify-center gap-2 text-[16px] font-semibold text-[#16843B] dark:text-[#4ADE80] hover:opacity-75 transition-opacity"
+                    className={`min-h-[48px] px-6 inline-flex items-center justify-center gap-2 text-[16px] font-semibold transition-colors ${
+                      eligibleHelpersCount === 0
+                        ? 'w-full rounded-xl bg-[#16843B] hover:bg-[#126E31] text-white'
+                        : 'text-[#16843B] dark:text-[#4ADE80] hover:opacity-75'
+                    }`}
                   >
                     <Phone className="w-4 h-4" />
                     <span>{dict.call112}</span>
@@ -1060,6 +1653,7 @@ export default function App() {
                 <Phone className="w-4 h-4" />
                 <span>{dict.call112}</span>
               </a>
+              {renderVoiceNoteSection()}
               {renderTrustedContactActions()}
               {incidentChairman && (
                 <a
@@ -1139,7 +1733,7 @@ export default function App() {
       </div>
 
       <div className="flex flex-col items-center text-center my-auto py-8">
-        <EmergencyCircle state="active" sosAriaLabel={dict.setupTitle} />
+        <EmergencyCircle state="active" disablePulse sosAriaLabel={dict.setupTitle} />
 
         <h1 className="text-[24px] font-bold text-[#15172B] dark:text-[#F4F5F7] mt-8">
           {dict.setupTitle}
@@ -1203,7 +1797,48 @@ export default function App() {
           settingsAriaLabel={dict.settingsTitle}
         />
 
+        {!isOnline && (
+          <div className="mx-6 mt-1 mb-1 min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-[#2B2110] border border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-200 text-[13px] font-semibold flex items-center gap-2">
+            <WifiOff className="w-4 h-4 shrink-0" />
+            <span>{dict.offlineIndicator}</span>
+          </div>
+        )}
+
         {authUser &&
+          userProfile &&
+          !(
+            !userProfile.setupCompleted &&
+            (!userProfile.phone || userProfile.phone === '+254 700 000000')
+          ) &&
+          walkie.isEnabled &&
+          viewMode !== 'walkie' &&
+          viewMode !== 'drill' && (
+            <button
+              type="button"
+              onClick={() => setViewMode('walkie')}
+              className="mx-6 mt-1 mb-1 min-h-[44px] px-4 rounded-xl border border-[#16843B] bg-[#EBF9F1] dark:bg-[#14281D] text-[#16843B] dark:text-[#4ADE80] flex items-center justify-between gap-3 text-left hover:opacity-90 transition-opacity"
+            >
+              <span className="inline-flex items-center gap-2 min-w-0 text-[13px] font-semibold tabular-nums">
+                <Radio className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {walkie.activeSpeaker
+                    ? dict.walkieSpeakingNow(
+                        walkie.activeSpeaker.name,
+                        walkie.activeSpeaker.distanceKm.toFixed(1)
+                      )
+                    : dict.walkieBannerOn(walkie.peers.length)}
+                </span>
+              </span>
+              <ChevronRight className="w-4 h-4 shrink-0" />
+            </button>
+          )}
+
+        {authUser &&
+          userProfile &&
+          !(
+            !userProfile.setupCompleted &&
+            (!userProfile.phone || userProfile.phone === '+254 700 000000')
+          ) &&
           viewMode === 'sos' &&
           isAvailable &&
           nearbyIncomingAlerts.length > 0 && (
@@ -1229,6 +1864,25 @@ export default function App() {
           <div className="flex-1" />
         ) : !authUser ? (
           renderAuthScreen()
+        ) : !userProfile ? (
+          <div className="flex-1" />
+        ) : !userProfile.setupCompleted &&
+          (!userProfile.phone || userProfile.phone === '+254 700 000000') &&
+          !activeIncident ? (
+          <QuickSetupView
+            dict={dict}
+            lang={lang}
+            onChangeLang={setLang}
+            nameInput={nameInput}
+            setNameInput={setNameInput}
+            phoneInput={phoneInput}
+            setPhoneInput={setPhoneInput}
+            stageInput={stageInput}
+            setStageInput={setStageInput}
+            trustedPhone={trustedPhone}
+            setTrustedPhone={setTrustedPhone}
+            onCompleteSetup={handleSaveProfile}
+          />
         ) : viewMode === 'settings' ? (
           <SettingsView
             dict={dict}
@@ -1254,9 +1908,34 @@ export default function App() {
             onSaveProfile={handleSaveProfile}
             onOpenNearbyAlerts={() => setViewMode('alerts')}
             nearbyAlertsCount={nearbyAlertsCount}
+            onOpenWalkieTalkie={() => setViewMode('walkie')}
+            walkieEnabled={walkie.isEnabled}
+            walkiePeersCount={walkie.peers.length}
             onOpenHistory={handleOpenHistory}
+            onStartPracticeDrill={() => setViewMode('drill')}
+            onOpenChairmanMetrics={handleOpenChairmanMetrics}
             onBackToSos={() => setViewMode('sos')}
             onLogout={handleLogout}
+          />
+        ) : viewMode === 'walkie' ? (
+          <WalkieTalkieView
+            dict={dict}
+            isEnabled={walkie.isEnabled}
+            connectionState={walkie.connectionState}
+            peers={walkie.peers}
+            activeSpeaker={walkie.activeSpeaker}
+            isPttHeld={walkie.isPttHeld}
+            isOpenMic={walkie.isOpenMic}
+            isTransmitting={walkie.isTransmitting}
+            isSpeakerMuted={walkie.isSpeakerMuted}
+            micLevel={walkie.micLevel}
+            micError={walkie.micError}
+            onToggleEnabled={walkie.toggleEnabled}
+            onStartPtt={walkie.startPtt}
+            onStopPtt={walkie.stopPtt}
+            onToggleOpenMic={walkie.toggleOpenMic}
+            onToggleSpeakerMute={walkie.toggleSpeakerMute}
+            onBack={() => setViewMode('sos')}
           />
         ) : viewMode === 'alerts' ? (
           <IncomingAlertsView
@@ -1279,6 +1958,23 @@ export default function App() {
             loading={historyLoading}
             error={historyError}
             onRetry={loadHistory}
+            onBack={() => setViewMode('settings')}
+          />
+        ) : viewMode === 'drill' ? (
+          <PracticeDrillView
+            dict={dict}
+            onExit={() => setViewMode('settings')}
+          />
+        ) : viewMode === 'metrics' ? (
+          <ChairmanMetricsView
+            dict={dict}
+            lang={lang}
+            stageLabel={(userProfile?.stage || stageInput || '').trim()}
+            items={metricsItems}
+            eligibleHelpersCount={eligibleHelpersCount}
+            loading={metricsLoading}
+            error={metricsError}
+            onRetry={loadChairmanMetrics}
             onBack={() => setViewMode('settings')}
           />
         ) : (

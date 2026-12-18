@@ -18,3 +18,31 @@
     color: #f4f5f7;
   }
 }
+
+@keyframes sos-ring-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.055);
+    opacity: 0.72;
+  }
+}
+
+.animate-sos-pulse {
+  animation: sos-ring-pulse 2.2s ease-in-out infinite;
+}
+
+.animate-sos-pulse-delayed {
+  animation: sos-ring-pulse 2.2s ease-in-out 0.35s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sos-pulse,
+  .animate-sos-pulse-delayed {
+    animation: none;
+  }
+}
+

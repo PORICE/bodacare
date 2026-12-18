@@ -1,21 +1,283 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{userId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == userId;
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
     }
+
+    // 2. Hardened Primitive Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidTimestampStr(val) {
+      return val is string && val.size() >= 10 && val.size() <= 40;
+    }
+
+    function isValidLat(val) {
+      return val is number && val >= -90 && val <= 90;
+    }
+
+    function isValidLng(val) {
+      return val is number && val >= -180 && val <= 180;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isChairman() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'chairman';
+    }
+
+    function parentIncident(incidentId) {
+      return get(/databases/$(database)/documents/incidents/$(incidentId));
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['id', 'name', 'phone', 'role'])
+        && data.keys().hasOnly([
+          'id', 'name', 'phone', 'stage', 'role', 'lat', 'lng',
+          'availableForHelp', 'trustedContactPhone', 'accuracy',
+          'setupCompleted', 'updatedAt'
+        ])
+        && data.id == userId
+        && userId == request.auth.uid
+        && isValidStr(data.name, 1, 100)
+        && isValidStr(data.phone, 1, 32)
+        && data.phone.matches('^\\+?[0-9\\s\\-\\(\\)]+$')
+        && data.role in ['rider', 'responder', 'chairman']
+        && (!('stage' in data) || isValidStr(data.stage, 0, 100))
+        && (!('lat' in data) || isValidLat(data.lat))
+        && (!('lng' in data) || isValidLng(data.lng))
+        && (!('availableForHelp' in data) || data.availableForHelp is bool)
+        && (!('trustedContactPhone' in data) || isValidStr(data.trustedContactPhone, 0, 32))
+        && (!('accuracy' in data) || (data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100000))
+        && (!('setupCompleted' in data) || data.setupCompleted is bool)
+        && (!('updatedAt' in data) || isValidTimestampStr(data.updatedAt));
+    }
+
+    function isValidIncident(data, incidentId) {
+      return data.keys().hasAll([
+          'riderId', 'status', 'lat', 'lng', 'createdAt',
+          'respondersComingCount', 'locationSharingActive'
+        ])
+        && data.keys().hasOnly([
+          'id', 'riderId', 'riderName', 'riderPhone', 'stage', 'reason',
+          'lat', 'lng', 'status', 'locationSharingActive',
+          'respondersComingCount', 'trustedContactPhone',
+          'trustedContactSmsStatus', 'autoExpired',
+          'voiceNoteDataUrl', 'voiceNoteDurationSec',
+          'createdAt', 'updatedAt'
+        ])
+        && (!('id' in data) || data.id == incidentId)
+        && isValidId(data.riderId)
+        && data.status in ['active', 'arrived', 'resolved', 'cancelled']
+        && isValidLat(data.lat)
+        && isValidLng(data.lng)
+        && data.locationSharingActive is bool
+        && data.respondersComingCount is int
+        && data.respondersComingCount >= 0
+        && data.respondersComingCount <= 1000
+        && isValidTimestampStr(data.createdAt)
+        && (!('riderName' in data) || isValidStr(data.riderName, 0, 100))
+        && (!('riderPhone' in data) || isValidStr(data.riderPhone, 0, 32))
+        && (!('stage' in data) || isValidStr(data.stage, 0, 100))
+        && (!('reason' in data) || data.reason == null || data.reason in ['accident', 'security', 'medical', 'breakdown'])
+        && (!('trustedContactPhone' in data) || isValidStr(data.trustedContactPhone, 0, 32))
+        && (!('trustedContactSmsStatus' in data) || data.trustedContactSmsStatus in ['sent', 'failed', 'none'])
+        && (!('autoExpired' in data) || data.autoExpired is bool)
+        && (!('voiceNoteDataUrl' in data) || data.voiceNoteDataUrl == null || (
+          data.voiceNoteDataUrl is string &&
+          data.voiceNoteDataUrl.size() <= 140000 &&
+          data.voiceNoteDataUrl.matches('^data:audio\\/[a-zA-Z0-9.+\\-]+;base64,[A-Za-z0-9+/=]+$')
+        ))
+        && (!('voiceNoteDurationSec' in data) || data.voiceNoteDurationSec == null || (
+          data.voiceNoteDurationSec is int &&
+          data.voiceNoteDurationSec >= 1 &&
+          data.voiceNoteDurationSec <= 15
+        ))
+        && (!('updatedAt' in data) || isValidTimestampStr(data.updatedAt));
+    }
+
+    function isValidResponse(data, incidentId, responseId) {
+      return data.keys().hasAll(['incidentId', 'responderId', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'incidentId', 'responderId', 'responderName',
+          'responderPhone', 'distanceKm', 'status', 'createdAt'
+        ])
+        && (!('id' in data) || data.id == responseId)
+        && data.incidentId == incidentId
+        && data.responderId == responseId
+        && responseId == request.auth.uid
+        && data.status in ['coming', 'cant_help']
+        && isValidTimestampStr(data.createdAt)
+        && (!('responderName' in data) || isValidStr(data.responderName, 0, 100))
+        && (!('responderPhone' in data) || isValidStr(data.responderPhone, 0, 32))
+        && (!('distanceKm' in data) || (data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 20000));
+    }
+
+    // 4. Collection Rules
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        isOwner(userId) ||
+        existing().role == 'chairman' ||
+        existing().availableForHelp == true
+      );
+
+      allow list: if isSignedIn() && (
+        existing().id == request.auth.uid ||
+        existing().role == 'chairman' ||
+        existing().availableForHelp == true
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId);
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'phone', 'stage', 'trustedContactPhone',
+          'availableForHelp', 'role', 'setupCompleted',
+          'lat', 'lng', 'accuracy', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
     match /incidents/{incidentId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null;
-      
+      allow get: if isSignedIn() && isValidId(incidentId) && (
+        existing().riderId == request.auth.uid ||
+        existing().status in ['active', 'arrived'] ||
+        isChairman()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().riderId == request.auth.uid ||
+        existing().status in ['active', 'arrived'] ||
+        isChairman()
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(incidentId)
+        && isValidIncident(incoming(), incidentId)
+        && incoming().riderId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().locationSharingActive == true
+        && incoming().respondersComingCount == 0;
+
+      allow update: if isSignedIn()
+        && isValidId(incidentId)
+        && isValidIncident(incoming(), incidentId)
+        && existing().status in ['active', 'arrived']
+        && incoming().riderId == existing().riderId
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Tier 1: Rider (owner) updates
+          (existing().riderId == request.auth.uid && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lat', 'lng', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'lat', 'lng', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['reason', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['trustedContactSmsStatus', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['voiceNoteDataUrl', 'voiceNoteDurationSec', 'updatedAt']) ||
+            (
+              incoming().status in ['arrived', 'resolved', 'cancelled'] &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'locationSharingActive', 'autoExpired', 'updatedAt'
+              ])
+            )
+          )) ||
+          // Tier 2: Responder counter or arrival confirmation
+          (
+            (incoming().respondersComingCount == existing().respondersComingCount + 1 ||
+             incoming().respondersComingCount == existing().respondersComingCount - 1) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['respondersComingCount', 'updatedAt'])
+          ) ||
+          (
+            existing().status == 'active' &&
+            incoming().status == 'arrived' &&
+            incoming().locationSharingActive == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'locationSharingActive', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+
       match /responses/{responseId} {
-        allow read: if request.auth != null;
-        allow write: if request.auth != null;
+        allow get: if isSignedIn()
+          && isValidId(incidentId)
+          && isValidId(responseId)
+          && (
+            responseId == request.auth.uid ||
+            parentIncident(incidentId).data.riderId == request.auth.uid
+          );
+
+        allow list: if isSignedIn()
+          && isValidId(incidentId)
+          && (
+            existing().responderId == request.auth.uid ||
+            parentIncident(incidentId).data.riderId == request.auth.uid
+          );
+
+        allow create: if isSignedIn()
+          && isValidId(incidentId)
+          && isValidId(responseId)
+          && responseId == request.auth.uid
+          && isValidResponse(incoming(), incidentId, responseId)
+          && exists(/databases/$(database)/documents/incidents/$(incidentId))
+          && parentIncident(incidentId).data.status in ['active', 'arrived'];
+
+        allow update: if isSignedIn()
+          && isValidId(incidentId)
+          && isValidId(responseId)
+          && responseId == request.auth.uid
+          && isValidResponse(incoming(), incidentId, responseId)
+          && incoming().incidentId == existing().incidentId
+          && incoming().responderId == existing().responderId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'responderName', 'responderPhone', 'distanceKm', 'status', 'createdAt'
+          ])
+          && exists(/databases/$(database)/documents/incidents/$(incidentId))
+          && parentIncident(incidentId).data.status in ['active', 'arrived'];
+
+        allow delete: if isSignedIn()
+          && isValidId(incidentId)
+          && isValidId(responseId)
+          && responseId == request.auth.uid
+          && exists(/databases/$(database)/documents/incidents/$(incidentId))
+          && parentIncident(incidentId).data.status in ['active', 'arrived'];
       }
     }
+
+    // 5. Read-only connectivity probe document
     match /test/connection {
-      allow read, write: if true;
+      allow get: if true;
+      allow list, write: if false;
     }
   }
 }

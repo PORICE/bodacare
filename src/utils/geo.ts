@@ -1,6 +1,40 @@
 export const MAX_RADIUS_KM = 5.0;
 export const MAX_LOCATION_AGE_MS = 5 * 60 * 1000;
 export const MAX_ACCURACY_METERS = 250;
+export const INCIDENT_EXPIRY_MS = 2 * 60 * 60 * 1000; // 2 hours
+
+export function isIncidentExpired(
+  createdAtIso?: string,
+  nowMs: number = Date.now()
+): boolean {
+  if (!createdAtIso) return false;
+  const createdMs = new Date(createdAtIso).getTime();
+  if (Number.isNaN(createdMs)) return false;
+  return nowMs - createdMs >= INCIDENT_EXPIRY_MS;
+}
+
+export function formatAlertAge(
+  createdAtIso: string | undefined,
+  lang: 'en' | 'sw',
+  nowMs: number = Date.now()
+): string {
+  if (!createdAtIso) return '';
+  const createdMs = new Date(createdAtIso).getTime();
+  if (Number.isNaN(createdMs)) return '';
+  const diffMin = Math.max(0, Math.floor((nowMs - createdMs) / 60000));
+  if (diffMin < 1) {
+    return lang === 'sw' ? 'Sasa hivi' : 'Just now';
+  }
+  if (diffMin < 60) {
+    return lang === 'sw' ? `Dak ${diffMin}` : `${diffMin}m ago`;
+  }
+  const hours = Math.floor(diffMin / 60);
+  const mins = diffMin % 60;
+  if (lang === 'sw') {
+    return mins > 0 ? `Saa ${hours} dak ${mins}` : `Saa ${hours}`;
+  }
+  return mins > 0 ? `${hours}h ${mins}m ago` : `${hours}h ago`;
+}
 
 export const RUIRU_DEFAULT_COORDS = {
   lat: -1.1477,
@@ -17,6 +51,27 @@ export const RUIRU_STAGE_PRESETS = [
   'Gitothua Stage',
   'Mugutha Stage',
 ] as const;
+
+export const RUIRU_STAGE_COORDS: Record<string, { lat: number; lng: number }> = {
+  'Ruiru Main Stage': { lat: -1.1477, lng: 36.9607 },
+  'Ruiru Bypass Stage': { lat: -1.1502, lng: 36.9732 },
+  'Kihunguro Stage': { lat: -1.1618, lng: 36.9522 },
+  'Membley Stage': { lat: -1.1643, lng: 36.9384 },
+  'Kimbo / Toll Stage': { lat: -1.1325, lng: 36.9746 },
+  'Tatu City Junction Stage': { lat: -1.1271, lng: 36.9462 },
+  'Gitothua Stage': { lat: -1.1422, lng: 36.9815 },
+  'Mugutha Stage': { lat: -1.1268, lng: 36.9608 },
+};
+
+export function resolveStageFallbackCoords(
+  stage?: string
+): { lat: number; lng: number; matchedStage: string | null } {
+  const trimmed = stage?.trim();
+  if (trimmed && RUIRU_STAGE_COORDS[trimmed]) {
+    return { ...RUIRU_STAGE_COORDS[trimmed], matchedStage: trimmed };
+  }
+  return { ...RUIRU_DEFAULT_COORDS, matchedStage: null };
+}
 
 export interface StageChairmanContact {
   id: string;

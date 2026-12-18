@@ -12,6 +12,8 @@
         "lng": { "type": "number" },
         "availableForHelp": { "type": "boolean" },
         "trustedContactPhone": { "type": "string", "maxLength": 32 },
+        "accuracy": { "type": "number" },
+        "setupCompleted": { "type": "boolean" },
         "updatedAt": { "type": "string" }
       },
       "required": ["id", "phone", "name", "role"]
@@ -32,6 +34,9 @@
         "respondersComingCount": { "type": "integer" },
         "trustedContactPhone": { "type": "string", "maxLength": 32 },
         "trustedContactSmsStatus": { "type": "string", "enum": ["sent", "failed", "none"] },
+        "autoExpired": { "type": "boolean" },
+        "voiceNoteDataUrl": { "type": "string", "maxLength": 140000 },
+        "voiceNoteDurationSec": { "type": "integer" },
         "createdAt": { "type": "string" },
         "updatedAt": { "type": "string" }
       },

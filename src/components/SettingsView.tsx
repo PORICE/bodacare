@@ -6,6 +6,7 @@ import {
   StageChairmanContact,
   formatTelHref,
 } from '../utils/geo';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsViewProps {
   dict: Translations;
@@ -31,7 +32,12 @@ interface SettingsViewProps {
   onSaveProfile: (e: React.FormEvent) => Promise<boolean>;
   onOpenNearbyAlerts: () => void;
   nearbyAlertsCount: number;
+  onOpenWalkieTalkie: () => void;
+  walkieEnabled: boolean;
+  walkiePeersCount: number;
   onOpenHistory: () => void;
+  onStartPracticeDrill: () => void;
+  onOpenChairmanMetrics: () => void;
   onBackToSos: () => void;
   onLogout: () => void;
 }
@@ -60,7 +66,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSaveProfile,
   onOpenNearbyAlerts,
   nearbyAlertsCount,
+  onOpenWalkieTalkie,
+  walkieEnabled,
+  walkiePeersCount,
   onOpenHistory,
+  onStartPracticeDrill,
+  onOpenChairmanMetrics,
   onBackToSos,
   onLogout,
 }) => {
@@ -174,6 +185,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             </div>
           </div>
+
+          <PWAInstallButton dict={dict} />
         </section>
 
         <hr className="border-t border-[#E5E7EB] dark:border-[#262C34]" />
@@ -255,11 +268,59 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <button
             type="button"
+            onClick={onOpenWalkieTalkie}
+            className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] bg-[#F9FAFB] dark:bg-[#1D2227] flex items-center justify-between text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors duration-150"
+          >
+            <span>{dict.walkieButtonLabel}</span>
+            <span
+              className={`inline-flex items-center gap-2 tabular-nums ${
+                walkieEnabled
+                  ? 'text-[#16843B] dark:text-[#4ADE80]'
+                  : 'text-[#626675] dark:text-[#9CA3AF]'
+              }`}
+            >
+              {walkieEnabled && <span>{walkiePeersCount}</span>}
+              <ChevronRight className="w-5 h-5" />
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={onOpenHistory}
             className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] bg-[#F9FAFB] dark:bg-[#1D2227] flex items-center justify-between text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors duration-150"
           >
             <span>{dict.viewEmergencyHistory}</span>
             <ChevronRight className="w-5 h-5 text-[#626675] dark:text-[#9CA3AF]" />
+          </button>
+
+          {isChairman && (
+            <button
+              type="button"
+              onClick={onOpenChairmanMetrics}
+              className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] bg-[#F9FAFB] dark:bg-[#1D2227] flex items-center justify-between text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors duration-150"
+            >
+              <span>{dict.openChairmanMetrics}</span>
+              <ChevronRight className="w-5 h-5 text-[#626675] dark:text-[#9CA3AF]" />
+            </button>
+          )}
+        </section>
+
+        <hr className="border-t border-[#E5E7EB] dark:border-[#262C34]" />
+
+        {/* Local Practice Drill */}
+        <section className="space-y-2.5">
+          <h2 className="text-[16px] font-bold text-[#15172B] dark:text-[#F4F5F7]">
+            {dict.practiceDrillTitle}
+          </h2>
+          <p className="text-[14px] text-[#626675] dark:text-[#9CA3AF]">
+            {dict.practiceDrillHint}
+          </p>
+          <button
+            type="button"
+            onClick={onStartPracticeDrill}
+            className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+          >
+            {dict.startPracticeDrill}
           </button>
         </section>
 

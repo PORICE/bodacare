@@ -3,11 +3,14 @@ import { ArrowLeft, MapPin, Navigation, Phone } from 'lucide-react';
 import { Language, SosReason, Translations } from '../translations';
 import {
   calculateDistanceKm,
+  formatAlertAge,
   formatTelHref,
   getGoogleMapsDirectionsUrl,
+  isIncidentExpired,
   isWithinAlertRadius,
 } from '../utils/geo';
 import { NearbyAlertsMap, VisibleIncident } from './NearbyAlertsMap';
+import { VoiceNotePlayer } from './VoiceNotePlayer';
 
 export interface IncidentItem {
   id: string;
@@ -20,6 +23,8 @@ export interface IncidentItem {
   lng: number;
   status: 'active' | 'arrived' | 'resolved' | 'cancelled';
   respondersComingCount?: number;
+  voiceNoteDataUrl?: string | null;
+  voiceNoteDurationSec?: number | null;
   createdAt: string;
 }
 
@@ -48,8 +53,16 @@ export const IncomingAlertsView: React.FC<IncomingAlertsViewProps> = ({
   onConfirmArrival,
   onBack,
 }) => {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const visibleIncidents: VisibleIncident[] = useMemo(() => {
     return incidents
+      .filter((inc) => !isIncidentExpired(inc.createdAt, nowMs))
       .map((inc) => {
         const distanceKm = calculateDistanceKm(userLat, userLng, inc.lat, inc.lng);
         return { ...inc, distanceKm };
@@ -60,7 +73,7 @@ export const IncomingAlertsView: React.FC<IncomingAlertsViewProps> = ({
         return isWithinAlertRadius(inc.distanceKm);
       })
       .sort((a, b) => a.distanceKm - b.distanceKm);
-  }, [incidents, userLat, userLng, myResponsesByIncident]);
+  }, [incidents, userLat, userLng, myResponsesByIncident, nowMs]);
 
   const [selectedIncidentId, setSelectedIncidentId] = useState<string | null>(
     () => visibleIncidents[0]?.id ?? null
@@ -140,9 +153,28 @@ export const IncomingAlertsView: React.FC<IncomingAlertsViewProps> = ({
                     onClick={() => setSelectedIncidentId(inc.id)}
                     className="text-left space-y-1 min-w-0 flex-1"
                   >
-                    <p className="text-[16px] font-bold text-[#15172B] dark:text-[#F4F5F7] inline-flex items-center gap-1.5">
+                    <p className="text-[16px] font-bold text-[#15172B] dark:text-[#F4F5F7] inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                       <MapPin className="w-4 h-4 text-[#D71920] shrink-0" />
                       <span>{dict.awayLabel(inc.distanceKm.toFixed(1))}</span>
+                      {inc.createdAt && (
+                        <>
+                          <span aria-hidden="true" className="text-[#626675] dark:text-[#9CA3AF]">
+                            ·
+                          </span>
+                          <span className="text-[14px] font-medium text-[#626675] dark:text-[#9CA3AF]">
+                            {formatAlertAge(inc.createdAt, lang, nowMs)}
+                          </span>
+                        </>
+                      )}
+                    </p>
+                    <p
+                      className={`text-[14px] font-semibold ${
+                        (inc.respondersComingCount ?? 0) > 0
+                          ? 'text-[#16843B] dark:text-[#4ADE80]'
+                          : 'text-[#626675] dark:text-[#9CA3AF]'
+                      }`}
+                    >
+                      {dict.helpersComingShort(inc.respondersComingCount ?? 0)}
                     </p>
                     {inc.reason && dict.reasons[inc.reason] && (
                       <p className="text-[14px] font-semibold text-[#D71920]">
@@ -171,6 +203,14 @@ export const IncomingAlertsView: React.FC<IncomingAlertsViewProps> = ({
                     <span>{dict.getDirections}</span>
                   </a>
                 </div>
+
+                {inc.voiceNoteDataUrl && (
+                  <VoiceNotePlayer
+                    dict={dict}
+                    src={inc.voiceNoteDataUrl}
+                    durationSec={inc.voiceNoteDurationSec ?? undefined}
+                  />
+                )}
 
                 {!isComing ? (
                   <div className="grid grid-cols-2 gap-3">

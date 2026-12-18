@@ -13,7 +13,7 @@ import {
 } from '@vis.gl/react-google-maps';
 import { Navigation } from 'lucide-react';
 import { Language, Translations } from '../translations';
-import { getGoogleMapsDirectionsUrl } from '../utils/geo';
+import { formatAlertAge, getGoogleMapsDirectionsUrl } from '../utils/geo';
 import type { IncidentItem } from './IncomingAlertsView';
 
 export interface VisibleIncident extends IncidentItem {
@@ -98,11 +98,14 @@ const CameraFocusController: React.FC<{
 const AlertMarkerWithInfoWindow: React.FC<{
   incident: VisibleIncident;
   dict: Translations;
+  lang: Language;
   isSelected: boolean;
   onSelect: () => void;
   onClose: () => void;
-}> = ({ incident, dict, isSelected, onSelect, onClose }) => {
+}> = ({ incident, dict, lang, isSelected, onSelect, onClose }) => {
   const [markerRef, marker] = useAdvancedMarkerRef();
+  const ageText = formatAlertAge(incident.createdAt, lang);
+  const comingCount = incident.respondersComingCount ?? 0;
 
   return (
     <>
@@ -123,9 +126,19 @@ const AlertMarkerWithInfoWindow: React.FC<{
 
       {isSelected && marker && (
         <InfoWindow anchor={marker} onCloseClick={onClose} maxWidth={240}>
-          <div className="text-[#15172B] space-y-1.5 py-0.5 pr-1 font-sans">
+          <div className="text-[#15172B] space-y-1 py-0.5 pr-1 font-sans">
             <p className="text-[14px] font-bold">
               {dict.awayLabel(incident.distanceKm.toFixed(1))}
+              {ageText ? (
+                <span className="font-normal text-[#626675]"> · {ageText}</span>
+              ) : null}
+            </p>
+            <p
+              className={`text-[12px] font-semibold ${
+                comingCount > 0 ? 'text-[#16843B]' : 'text-[#626675]'
+              }`}
+            >
+              {dict.helpersComingShort(comingCount)}
             </p>
             {incident.reason && dict.reasons[incident.reason] && (
               <p className="text-[13px] font-semibold text-[#D71920]">
@@ -134,6 +147,11 @@ const AlertMarkerWithInfoWindow: React.FC<{
             )}
             {incident.stage && (
               <p className="text-[12px] text-[#626675]">{incident.stage}</p>
+            )}
+            {incident.voiceNoteDataUrl && (
+              <p className="text-[12px] font-semibold text-[#15172B]">
+                {dict.voiceNoteAttachedShort}
+              </p>
             )}
             <a
               href={getGoogleMapsDirectionsUrl(incident.lat, incident.lng)}
@@ -153,6 +171,7 @@ const AlertMarkerWithInfoWindow: React.FC<{
 
 const MapInner: React.FC<NearbyAlertsMapProps> = ({
   dict,
+  lang,
   userLat,
   userLng,
   incidents,
@@ -215,6 +234,7 @@ const MapInner: React.FC<NearbyAlertsMapProps> = ({
             key={inc.id}
             incident={inc}
             dict={dict}
+            lang={lang}
             isSelected={selectedIncidentId === inc.id}
             onSelect={() => onSelectIncident(inc.id)}
             onClose={() => onSelectIncident(null)}

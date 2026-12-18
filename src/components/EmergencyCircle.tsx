@@ -13,6 +13,7 @@ interface EmergencyCircleProps {
   state: EmergencyVisualState;
   onTriggerSos?: () => void;
   disabled?: boolean;
+  disablePulse?: boolean;
   sosAriaLabel: string;
 }
 
@@ -57,6 +58,7 @@ export const EmergencyCircle: React.FC<EmergencyCircleProps> = ({
   state,
   onTriggerSos,
   disabled = false,
+  disablePulse = false,
   sosAriaLabel,
 }) => {
   let outerRingClass = 'bg-[#FCE8E9] dark:bg-[#2E1416]';
@@ -77,40 +79,48 @@ export const EmergencyCircle: React.FC<EmergencyCircleProps> = ({
     coreCircleClass = 'bg-[#9EE6B2] dark:bg-[#235A38] text-white';
   }
 
+  const isWaitingActive = !disablePulse && (state === 'sending' || state === 'active');
+
   return (
-    <div
-      className={`w-[224px] h-[224px] rounded-full flex items-center justify-center ${outerRingClass}`}
-    >
+    <div className="relative w-[224px] h-[224px] flex items-center justify-center">
       <div
-        className={`w-[184px] h-[184px] rounded-full flex items-center justify-center ${innerRingClass}`}
-      >
-        {state === 'ready' ? (
-          <button
-            type="button"
-            onClick={onTriggerSos}
-            disabled={disabled}
-            aria-label={sosAriaLabel}
-            className={`w-[144px] h-[144px] rounded-full flex items-center justify-center cursor-pointer bg-[#D71920] hover:bg-[#BE151B] active:bg-[#A61217] text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D71920] transition-colors duration-150`}
-          >
-            <span className="text-[28px] font-bold tracking-[0.06em] leading-none">
-              SOS
-            </span>
-          </button>
-        ) : (
-          <div
-            className={`w-[144px] h-[144px] rounded-full flex items-center justify-center ${coreCircleClass}`}
-            role="status"
-          >
-            {(state === 'sending' || state === 'active' || state === 'on_the_way') && (
-              <WhiteShieldIcon />
-            )}
-            {state === 'failed' && <WhiteShieldIcon withAlert />}
-            {(state === 'arrived' || state === 'ended') && (
-              <WhiteShieldIcon withCheck />
-            )}
-          </div>
-        )}
-      </div>
+        className={`absolute inset-0 rounded-full ${outerRingClass} ${
+          isWaitingActive ? 'animate-sos-pulse' : ''
+        }`}
+        aria-hidden="true"
+      />
+      <div
+        className={`absolute w-[184px] h-[184px] rounded-full ${innerRingClass} ${
+          isWaitingActive ? 'animate-sos-pulse-delayed' : ''
+        }`}
+        aria-hidden="true"
+      />
+      {state === 'ready' ? (
+        <button
+          type="button"
+          onClick={onTriggerSos}
+          disabled={disabled}
+          aria-label={sosAriaLabel}
+          className="relative z-10 w-[144px] h-[144px] rounded-full flex items-center justify-center cursor-pointer bg-[#D71920] hover:bg-[#BE151B] active:bg-[#A61217] text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D71920] transition-colors duration-150"
+        >
+          <span className="text-[28px] font-bold tracking-[0.06em] leading-none">
+            SOS
+          </span>
+        </button>
+      ) : (
+        <div
+          className={`relative z-10 w-[144px] h-[144px] rounded-full flex items-center justify-center ${coreCircleClass}`}
+          role="status"
+        >
+          {(state === 'sending' || state === 'active' || state === 'on_the_way') && (
+            <WhiteShieldIcon />
+          )}
+          {state === 'failed' && <WhiteShieldIcon withAlert />}
+          {(state === 'arrived' || state === 'ended') && (
+            <WhiteShieldIcon withCheck />
+          )}
+        </div>
+      )}
     </div>
   );
 };

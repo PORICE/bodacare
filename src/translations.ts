@@ -138,6 +138,91 @@ export interface Translations {
   callHelper: string;
   callRider: string;
   riderLabel: string;
+
+  // Quick Rider Setup (First-Time Onboarding)
+  quickSetupTitle: string;
+  quickSetupSubtitle: string;
+  quickSetupPhoneError: string;
+  quickSetupContinue: string;
+
+  // Live Eligible Helpers & GPS Fallback
+  eligibleHelpersNearby: (count: number) => string;
+  gpsStageFallbackNotice: (stage: string) => string;
+  updateStagePinPrompt: string;
+
+  // PWA Install & Offline
+  installAppTitle: string;
+  installAppHint: string;
+  installAppButton: string;
+  installOnIosButton: string;
+  installIosTitle: string;
+  installIosStep1: string;
+  installIosStep2: string;
+  closeLabel: string;
+  offlineIndicator: string;
+
+  // Alert Age, 2h Expiry & Incoming Helper Count
+  helpersComingShort: (count: number) => string;
+  alertExpiredNotice: string;
+  startedAgoLabel: (age: string) => string;
+
+  // Local Practice Drill Mode
+  practiceDrillTitle: string;
+  practiceDrillHint: string;
+  startPracticeDrill: string;
+  practiceDrillBanner: string;
+  exitPracticeDrill: string;
+  simulateHelperComing: string;
+  simulateHelperArrived: string;
+
+  // Stage Chairman Pilot Metrics
+  chairmanMetricsTitle: string;
+  openChairmanMetrics: string;
+  metricsTotalAlerts: string;
+  metricsActiveNow: string;
+  metricsResolvedRate: string;
+  metricsZeroHelperRate: string;
+  metricsEligibleNearby: string;
+  metricsRecentStageAlerts: string;
+  metricsNoAlertsYet: string;
+  metricsAllStagesLabel: string;
+
+  // Quick Voice Note
+  sosWithVoice: string;
+  voiceNoteTitle: string;
+  recordVoiceNote: string;
+  stopRecording: string;
+  recordingVoice: (sec: number) => string;
+  voiceNoteAttached: (sec: number) => string;
+  voiceNoteAttachedShort: string;
+  playVoiceNote: string;
+  pauseVoiceNote: string;
+  removeVoiceNote: string;
+  voiceRecordingError: string;
+  voiceRecordingTooLarge: string;
+
+  // 5 km Walkie-Talkie Mode
+  walkieTitle: string;
+  walkieSubtitle: string;
+  walkieButtonLabel: string;
+  walkieToggleLabel: string;
+  walkieToggleHint: string;
+  walkiePeersCount: (count: number) => string;
+  walkieNoPeersNearby: string;
+  walkieHoldToTalk: string;
+  walkieTransmitting: string;
+  walkieOpenMicStart: string;
+  walkieOpenMicStop: string;
+  walkieSpeakerOn: string;
+  walkieSpeakerMuted: string;
+  walkieSpeakingNow: (name: string, km: string) => string;
+  walkieConnecting: string;
+  walkieReconnecting: string;
+  walkieOffState: string;
+  walkieMicDenied: string;
+  walkieNearbyListTitle: string;
+  walkieYouSpeaking: string;
+  walkieBannerOn: (count: number) => string;
 }
 
 export const translations: Record<Language, Translations> = {
@@ -276,6 +361,105 @@ export const translations: Record<Language, Translations> = {
     callHelper: 'Call',
     callRider: 'Call rider',
     riderLabel: 'Rider',
+
+    quickSetupTitle: 'Set up your rider profile',
+    quickSetupSubtitle:
+      'Enter your phone number and stage once so helpers and your stage chairman can reach you.',
+    quickSetupPhoneError:
+      'Enter a valid phone number (for example, +254 712 345 678).',
+    quickSetupContinue: 'Save and open SOS',
+
+    eligibleHelpersNearby: (count: number) =>
+      count === 1
+        ? '1 eligible helper active within 5 km'
+        : `${count} eligible helpers active within 5 km`,
+    gpsStageFallbackNotice: (stage: string) =>
+      `GPS unavailable — using ${stage} location.`,
+    updateStagePinPrompt: 'GPS unavailable — select nearest stage',
+
+    installAppTitle: 'Add Boda Care to Home Screen',
+    installAppHint: 'Launch one-tap SOS faster from your phone home screen',
+    installAppButton: 'Install app',
+    installOnIosButton: 'How to add on iPhone',
+    installIosTitle: 'Add to iPhone Home Screen',
+    installIosStep1: '1. Tap the Share button in Safari.',
+    installIosStep2: '2. Scroll down and tap Add to Home Screen.',
+    closeLabel: 'Close',
+    offlineIndicator: 'Offline — call 112 if SOS fails to send',
+
+    helpersComingShort: (count: number) =>
+      count === 0
+        ? 'No helpers coming yet'
+        : count === 1
+        ? '1 helper coming'
+        : `${count} helpers coming`,
+    alertExpiredNotice: 'Alert automatically closed after 2 hours.',
+    startedAgoLabel: (age: string) => `Sent ${age}`,
+
+    practiceDrillTitle: 'Training & field drills',
+    practiceDrillHint: 'Practice the 5-step SOS flow locally without alerting anyone',
+    startPracticeDrill: 'Start practice drill',
+    practiceDrillBanner: 'Practice drill — no real alert sent',
+    exitPracticeDrill: 'Exit drill',
+    simulateHelperComing: 'Simulate helper coming',
+    simulateHelperArrived: 'Simulate help arrived',
+
+    chairmanMetricsTitle: 'Stage pilot metrics',
+    openChairmanMetrics: 'Stage pilot metrics',
+    metricsTotalAlerts: 'Total alerts',
+    metricsActiveNow: 'Active now',
+    metricsResolvedRate: 'Ended safely',
+    metricsZeroHelperRate: 'Zero-helper alerts',
+    metricsEligibleNearby: 'Eligible helpers within 5 km',
+    metricsRecentStageAlerts: 'Recent stage alerts',
+    metricsNoAlertsYet: 'No alerts recorded for this stage yet.',
+    metricsAllStagesLabel: 'All Ruiru stages',
+
+    sosWithVoice: 'Send SOS + voice note',
+    voiceNoteTitle: 'Voice description (optional)',
+    recordVoiceNote: 'Record voice note',
+    stopRecording: 'Stop & attach',
+    recordingVoice: (sec: number) =>
+      `Recording… 0:${String(sec).padStart(2, '0')} / 0:15`,
+    voiceNoteAttached: (sec: number) =>
+      `Voice note attached · 0:${String(sec).padStart(2, '0')}`,
+    voiceNoteAttachedShort: 'Voice note attached',
+    playVoiceNote: 'Play voice note',
+    pauseVoiceNote: 'Pause voice note',
+    removeVoiceNote: 'Remove',
+    voiceRecordingError:
+      'Microphone unavailable. Helpers can still reach your SOS location.',
+    voiceRecordingTooLarge:
+      'Audio clip was too large to attach. Select a reason above or call 112.',
+
+    walkieTitle: 'Walkie-talkie',
+    walkieSubtitle: 'Open voice call with everyone who has it on within 5 km.',
+    walkieButtonLabel: 'Walkie-talkie · 5 km',
+    walkieToggleLabel: 'Walkie-talkie channel',
+    walkieToggleHint: 'Hear and talk to nearby riders within 5 km',
+    walkiePeersCount: (count: number) =>
+      count === 1
+        ? '1 rider on channel within 5 km'
+        : `${count} riders on channel within 5 km`,
+    walkieNoPeersNearby: 'No other riders on the channel within 5 km yet.',
+    walkieHoldToTalk: 'Hold to talk',
+    walkieTransmitting: 'Talking live…',
+    walkieOpenMicStart: 'Open mic (hands-free)',
+    walkieOpenMicStop: 'Mute open mic',
+    walkieSpeakerOn: 'Speaker on',
+    walkieSpeakerMuted: 'Speaker muted',
+    walkieSpeakingNow: (name: string, km: string) =>
+      `${name} speaking · ${km} km away`,
+    walkieConnecting: 'Connecting to 5 km channel…',
+    walkieReconnecting: 'Reconnecting…',
+    walkieOffState: 'Turn on the channel to listen and talk with nearby riders.',
+    walkieMicDenied: 'Allow microphone permission to talk on the channel.',
+    walkieNearbyListTitle: 'On channel within 5 km',
+    walkieYouSpeaking: 'You are talking to everyone nearby',
+    walkieBannerOn: (count: number) =>
+      count === 1
+        ? 'Walkie-talkie ON · 1 rider nearby'
+        : `Walkie-talkie ON · ${count} riders nearby`,
   },
   sw: {
     sendEmergencyAlert: 'Omba msaada wa dharura',
@@ -413,5 +597,104 @@ export const translations: Record<Language, Translations> = {
     callHelper: 'Piga simu',
     callRider: 'Piga simu dereva',
     riderLabel: 'Dereva',
+
+    quickSetupTitle: 'Kamilisha taarifa za dereva',
+    quickSetupSubtitle:
+      'Weka nambari yako ya simu na kituo mara moja ili wasaidizi na mwenyekiti wa kituo waweze kukufikia.',
+    quickSetupPhoneError:
+      'Weka nambari sahihi ya simu (mfano +254 712 345 678).',
+    quickSetupContinue: 'Hifadhi na ufungue SOS',
+
+    eligibleHelpersNearby: (count: number) =>
+      count === 1
+        ? 'Msaidizi 1 anayefaa yuko hai ndani ya km 5'
+        : `Wasaidizi ${count} wanaofaa wako hai ndani ya km 5`,
+    gpsStageFallbackNotice: (stage: string) =>
+      `GPS haipatikani — tunatumia eneo la ${stage}.`,
+    updateStagePinPrompt: 'GPS haipatikani — chagua kituo cha karibu',
+
+    installAppTitle: 'Weka Boda Care kwenye Skrini ya Mwanzo',
+    installAppHint: 'Fungua SOS ya mguso mmoja haraka kutoka skrini ya simu yako',
+    installAppButton: 'Sakinisha programu',
+    installOnIosButton: 'Jinsi ya kuweka kwenye iPhone',
+    installIosTitle: 'Weka kwenye Skrini ya iPhone',
+    installIosStep1: '1. Gusa kitufe cha Share kwenye Safari.',
+    installIosStep2: '2. Shuka chini na uguse Add to Home Screen.',
+    closeLabel: 'Funga',
+    offlineIndicator: 'Hakuna mtandao — piga 112 arifa ikishindwa',
+
+    helpersComingShort: (count: number) =>
+      count === 0
+        ? 'Hakuna msaidizi njiani bado'
+        : count === 1
+        ? 'Msaidizi 1 yuko njiani'
+        : `Wasaidizi ${count} wako njiani`,
+    alertExpiredNotice: 'Arifa imefungwa kiotomatiki baada ya saa 2.',
+    startedAgoLabel: (age: string) => `Ilitumwa ${age}`,
+
+    practiceDrillTitle: 'Mazoezi ya dharura',
+    practiceDrillHint: 'Fanya mazoezi ya hatua 5 za SOS hapa bila kutuma arifa ya kweli',
+    startPracticeDrill: 'Anza zoezi la SOS',
+    practiceDrillBanner: 'Zoezi la mafunzo — hakuna arifa iliyotumwa',
+    exitPracticeDrill: 'Ondoka kwenye zoezi',
+    simulateHelperComing: 'Igiza msaidizi anakuja',
+    simulateHelperArrived: 'Igiza msaada umefika',
+
+    chairmanMetricsTitle: 'Takwimu za kituo',
+    openChairmanMetrics: 'Takwimu za majaribio ya kituo',
+    metricsTotalAlerts: 'Jumla ya arifa',
+    metricsActiveNow: 'Zinazoendelea sasa',
+    metricsResolvedRate: 'Zilizofungwa salama',
+    metricsZeroHelperRate: 'Arifa bila msaidizi',
+    metricsEligibleNearby: 'Wasaidizi hai ndani ya km 5',
+    metricsRecentStageAlerts: 'Arifa za karibuni za kituo',
+    metricsNoAlertsYet: 'Hakuna arifa zilizorekodiwa kwa kituo hiki bado.',
+    metricsAllStagesLabel: 'Vituo vyote vya Ruiru',
+
+    sosWithVoice: 'Tuma SOS + ujumbe wa sauti',
+    voiceNoteTitle: 'Maelezo ya sauti (si lazima)',
+    recordVoiceNote: 'Rekodi sauti',
+    stopRecording: 'Simamisha na ambatisha',
+    recordingVoice: (sec: number) =>
+      `Inarekodi… 0:${String(sec).padStart(2, '0')} / 0:15`,
+    voiceNoteAttached: (sec: number) =>
+      `Ujumbe wa sauti umeambatishwa · 0:${String(sec).padStart(2, '0')}`,
+    voiceNoteAttachedShort: 'Ujumbe wa sauti upo',
+    playVoiceNote: 'Sikiliza ujumbe wa sauti',
+    pauseVoiceNote: 'Simamisha sauti',
+    removeVoiceNote: 'Ondoa',
+    voiceRecordingError:
+      'Maikrofoni haipatikani. Wasaidizi bado watapata eneo lako la SOS.',
+    voiceRecordingTooLarge:
+      'Rekodi ilikuwa kubwa sana kuambatishwa. Chagua sababu hapo juu au piga 112.',
+
+    walkieTitle: 'Redio ya mazungumzo',
+    walkieSubtitle: 'Mazungumzo ya wazi na wote walioiwasha ndani ya km 5.',
+    walkieButtonLabel: 'Redio · km 5',
+    walkieToggleLabel: 'Chaneli ya redio',
+    walkieToggleHint: 'Sikia na zungumza na madereva walio ndani ya km 5',
+    walkiePeersCount: (count: number) =>
+      count === 1
+        ? 'Dereva 1 yuko hewani ndani ya km 5'
+        : `Madereva ${count} wako hewani ndani ya km 5`,
+    walkieNoPeersNearby: 'Hakuna madereva wengine hewani ndani ya km 5 bado.',
+    walkieHoldToTalk: 'Shikilia kuzungumza',
+    walkieTransmitting: 'Unazungumza moja kwa moja…',
+    walkieOpenMicStart: 'Washa maikrofoni (bila kushikilia)',
+    walkieOpenMicStop: 'Zima maikrofoni',
+    walkieSpeakerOn: 'Spika iko wazi',
+    walkieSpeakerMuted: 'Spika imenyamazishwa',
+    walkieSpeakingNow: (name: string, km: string) =>
+      `${name} anazungumza · km ${km} kutoka hapa`,
+    walkieConnecting: 'Inaunganisha kwenye chaneli ya km 5…',
+    walkieReconnecting: 'Inaunganisha tena…',
+    walkieOffState: 'Washa chaneli ili kusikia na kuzungumza na madereva wa karibu.',
+    walkieMicDenied: 'Ruhusu maikrofoni ili uweze kuzungumza kwenye chaneli.',
+    walkieNearbyListTitle: 'Walio hewani ndani ya km 5',
+    walkieYouSpeaking: 'Unazungumza na wote walio karibu',
+    walkieBannerOn: (count: number) =>
+      count === 1
+        ? 'Redio IKO WAZI · dereva 1 karibu'
+        : `Redio IKO WAZI · madereva ${count} karibu`,
   },
 };
