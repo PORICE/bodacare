@@ -36,41 +36,49 @@ export function formatAlertAge(
   return mins > 0 ? `${hours}h ${mins}m ago` : `${hours}h ago`;
 }
 
-export const RUIRU_DEFAULT_COORDS = {
-  lat: -1.1477,
-  lng: 36.9607,
+export const KENYA_DEFAULT_COORDS = {
+  lat: -1.2921,
+  lng: 36.8219,
 };
 
-export const RUIRU_STAGE_PRESETS = [
-  'Ruiru Main Stage',
-  'Ruiru Bypass Stage',
-  'Kihunguro Stage',
-  'Membley Stage',
-  'Kimbo / Toll Stage',
-  'Tatu City Junction Stage',
-  'Gitothua Stage',
-  'Mugutha Stage',
+export const KENYA_STAGE_PRESETS = [
+  'Nairobi CBD Stage',
+  'Westlands Stage',
+  'Kasarani Stage',
+  'Ruiru Stage',
+  'Thika Stage',
+  'Mombasa CBD Stage',
+  'Kisumu Central Stage',
+  'Nakuru CBD Stage',
+  'Eldoret CBD Stage',
+  'Machakos Stage',
+  'Nyeri Stage',
+  'Meru Stage',
 ] as const;
 
-export const RUIRU_STAGE_COORDS: Record<string, { lat: number; lng: number }> = {
-  'Ruiru Main Stage': { lat: -1.1477, lng: 36.9607 },
-  'Ruiru Bypass Stage': { lat: -1.1502, lng: 36.9732 },
-  'Kihunguro Stage': { lat: -1.1618, lng: 36.9522 },
-  'Membley Stage': { lat: -1.1643, lng: 36.9384 },
-  'Kimbo / Toll Stage': { lat: -1.1325, lng: 36.9746 },
-  'Tatu City Junction Stage': { lat: -1.1271, lng: 36.9462 },
-  'Gitothua Stage': { lat: -1.1422, lng: 36.9815 },
-  'Mugutha Stage': { lat: -1.1268, lng: 36.9608 },
+export const KENYA_STAGE_COORDS: Record<string, { lat: number; lng: number }> = {
+  'Nairobi CBD Stage': { lat: -1.2864, lng: 36.8172 },
+  'Westlands Stage': { lat: -1.2673, lng: 36.8111 },
+  'Kasarani Stage': { lat: -1.2216, lng: 36.8984 },
+  'Ruiru Stage': { lat: -1.1477, lng: 36.9607 },
+  'Thika Stage': { lat: -1.0332, lng: 37.0693 },
+  'Mombasa CBD Stage': { lat: -4.0435, lng: 39.6682 },
+  'Kisumu Central Stage': { lat: -0.0917, lng: 34.768 },
+  'Nakuru CBD Stage': { lat: -0.3031, lng: 36.08 },
+  'Eldoret CBD Stage': { lat: 0.5143, lng: 35.2698 },
+  'Machakos Stage': { lat: -1.5177, lng: 37.2634 },
+  'Nyeri Stage': { lat: -0.4167, lng: 36.95 },
+  'Meru Stage': { lat: 0.0463, lng: 37.6559 },
 };
 
 export function resolveStageFallbackCoords(
   stage?: string
 ): { lat: number; lng: number; matchedStage: string | null } {
   const trimmed = stage?.trim();
-  if (trimmed && RUIRU_STAGE_COORDS[trimmed]) {
-    return { ...RUIRU_STAGE_COORDS[trimmed], matchedStage: trimmed };
+  if (trimmed && KENYA_STAGE_COORDS[trimmed]) {
+    return { ...KENYA_STAGE_COORDS[trimmed], matchedStage: trimmed };
   }
-  return { ...RUIRU_DEFAULT_COORDS, matchedStage: null };
+  return { ...KENYA_DEFAULT_COORDS, matchedStage: null };
 }
 
 export interface StageChairmanContact {
@@ -81,6 +89,54 @@ export interface StageChairmanContact {
   lat: number;
   lng: number;
   distanceKm?: number;
+}
+
+export const CHAIRMAN_NOMINATIONS_REQUIRED = 20;
+
+export const KENYA_BIKE_COLORS = [
+  'Black',
+  'Red',
+  'Blue',
+  'White',
+  'Silver',
+  'Green',
+  'Yellow',
+  'Orange',
+  'Maroon',
+  'Grey',
+] as const;
+
+export function normalizeBikePlate(raw: string): string {
+  return raw
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 20);
+}
+
+/**
+ * Accepts Kenyan motorcycle plates such as "KMCA 123A", "KMDT 456B", "KMFG 012Z"
+ * or general alphanumeric plates (5-14 non-space characters) so riders across Kenya
+ * can register reliably.
+ */
+export function isValidBikePlate(raw: string): boolean {
+  const compact = normalizeBikePlate(raw).replace(/[\s-]/g, '');
+  if (compact.length < 5 || compact.length > 12) return false;
+  return /^[A-Z0-9]+$/.test(compact) && /[A-Z]/.test(compact) && /[0-9]/.test(compact);
+}
+
+export function formatBikeSummary(
+  plate?: string | null,
+  color?: string | null,
+  model?: string | null
+): string {
+  const parts = [
+    plate?.trim() || null,
+    color?.trim() || null,
+    model?.trim() || null,
+  ].filter(Boolean);
+  return parts.join(' · ');
 }
 
 /**
@@ -123,10 +179,26 @@ export function isLocationEligible(
   return ageMs <= MAX_LOCATION_AGE_MS;
 }
 
-export function getGoogleMapsDirectionsUrl(lat: number, lng: number): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-    `${lat},${lng}`
-  )}`;
+export function getGoogleMapsDirectionsUrl(
+  lat: number,
+  lng: number,
+  originLat?: number,
+  originLng?: number
+): string {
+  const params = new URLSearchParams({
+    api: '1',
+    destination: `${lat},${lng}`,
+    travelmode: 'driving',
+  });
+  if (
+    typeof originLat === 'number' &&
+    typeof originLng === 'number' &&
+    Number.isFinite(originLat) &&
+    Number.isFinite(originLng)
+  ) {
+    params.set('origin', `${originLat},${originLng}`);
+  }
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 
 export function getGoogleMapsPinUrl(lat: number, lng: number): string {

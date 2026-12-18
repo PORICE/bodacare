@@ -226,7 +226,7 @@ async function startServer() {
         const joined: WalkieClient = {
           ws,
           uid,
-          name: sanitizeText(msg.name, 100, 'Ruiru Rider'),
+          name: sanitizeText(msg.name, 100, 'Boda Rider'),
           stage: sanitizeText(msg.stage, 100, ''),
           lat: msg.lat as number,
           lng: msg.lng as number,

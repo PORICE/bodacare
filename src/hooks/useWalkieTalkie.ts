@@ -31,6 +31,21 @@ interface UseWalkieTalkieParams {
 }
 
 const TARGET_SAMPLE_RATE = 16000;
+const STORAGE_MUTED_KEY = 'bodacare_walkie_muted';
+
+function loadMutedPeers(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_MUTED_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 function downsampleTo16k(
   input: Float32Array,
@@ -89,6 +104,7 @@ export function useWalkieTalkie({
   const [isPttHeld, setIsPttHeld] = useState(false);
   const [isOpenMic, setIsOpenMic] = useState(false);
   const [isSpeakerMuted, setIsSpeakerMuted] = useState(false);
+  const [mutedPeerUids, setMutedPeerUids] = useState<string[]>(() => loadMutedPeers());
   const [micLevel, setMicLevel] = useState(0);
   const [micError, setMicError] = useState(false);
 
@@ -109,6 +125,14 @@ export function useWalkieTalkie({
   isTransmittingRef.current = isTransmitting;
   const isSpeakerMutedRef = useRef(isSpeakerMuted);
   isSpeakerMutedRef.current = isSpeakerMuted;
+  const mutedPeerUidsRef = useRef<Set<string>>(new Set(mutedPeerUids));
+  mutedPeerUidsRef.current = new Set(mutedPeerUids);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_MUTED_KEY, JSON.stringify(mutedPeerUids));
+    } catch {}
+  }, [mutedPeerUids]);
 
   const profileRef = useRef({ uid, name, stage, lat, lng });
   profileRef.current = { uid, name, stage, lat, lng };
@@ -309,6 +333,8 @@ export function useWalkieTalkie({
         return;
       }
 
+      if (mutedPeerUidsRef.current.has(meta.uid)) return;
+
       const ctx = await ensureAudioContext();
       if (!ctx) return;
 
@@ -427,7 +453,9 @@ export function useWalkieTalkie({
           };
           if (msg.type === 'peers' && Array.isArray(msg.peers)) {
             setPeers(msg.peers);
-            const speakingPeer = msg.peers.find((p) => p.isSpeaking);
+            const speakingPeer = msg.peers.find(
+              (p) => p.isSpeaking && !mutedPeerUidsRef.current.has(p.uid)
+            );
             setActiveSpeaker(
               speakingPeer
                 ? {
@@ -440,13 +468,15 @@ export function useWalkieTalkie({
             );
           } else if (msg.type === 'speaker_state' && msg.uid) {
             if (msg.isSpeaking) {
-              playCueTone(680, 520);
-              setActiveSpeaker({
-                uid: msg.uid,
-                name: msg.name || 'Ruiru Rider',
-                stage: msg.stage,
-                distanceKm: msg.distanceKm ?? 0,
-              });
+              if (!mutedPeerUidsRef.current.has(msg.uid)) {
+                playCueTone(680, 520);
+                setActiveSpeaker({
+                  uid: msg.uid,
+                  name: msg.name || 'Boda Rider',
+                  stage: msg.stage,
+                  distanceKm: msg.distanceKm ?? 0,
+                });
+              }
             } else {
               setActiveSpeaker((prev) => (prev?.uid === msg.uid ? null : prev));
             }
@@ -550,6 +580,17 @@ export function useWalkieTalkie({
     setIsSpeakerMuted((prev) => !prev);
   }, []);
 
+  const toggleMutePeer = useCallback((peerUid: string) => {
+    setMutedPeerUids((prev) => {
+      const exists = prev.includes(peerUid);
+      const next = exists ? prev.filter((id) => id !== peerUid) : [...prev, peerUid];
+      if (!exists) {
+        setActiveSpeaker((current) => (current?.uid === peerUid ? null : current));
+      }
+      return next;
+    });
+  }, []);
+
   const disableWalkie = useCallback(() => {
     setIsPttHeld(false);
     setIsOpenMic(false);
@@ -565,6 +606,7 @@ export function useWalkieTalkie({
     isOpenMic,
     isTransmitting,
     isSpeakerMuted,
+    mutedPeerUids,
     micLevel,
     micError,
     toggleEnabled,
@@ -573,6 +615,7 @@ export function useWalkieTalkie({
     stopTransmitting,
     toggleOpenMic,
     toggleSpeakerMute,
+    toggleMutePeer,
     disableWalkie,
   };
 }

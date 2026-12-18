@@ -1,6 +1,6 @@
 {
   "name": "Boda Care Africa",
-  "description": "One tap for help for boda boda riders in Ruiru, Kenya. Instant SOS alerts to nearby community members within 5km.",
+  "description": "One tap for help for boda boda riders across Kenya. Instant SOS alerts to nearby community members within 5km.",
   "requestFramePermissions": ["geolocation", "microphone"],
   "majorCapabilities": []
 }

@@ -17,6 +17,7 @@ interface WalkieTalkieViewProps {
   isOpenMic: boolean;
   isTransmitting: boolean;
   isSpeakerMuted: boolean;
+  mutedPeerUids: string[];
   micLevel: number;
   micError: boolean;
   onToggleEnabled: () => void;
@@ -24,6 +25,7 @@ interface WalkieTalkieViewProps {
   onStopPtt: () => void;
   onToggleOpenMic: () => void;
   onToggleSpeakerMute: () => void;
+  onToggleMutePeer: (peerUid: string) => void;
   backLabel: string;
   onBack: () => void;
 }
@@ -38,6 +40,7 @@ export const WalkieTalkieView: React.FC<WalkieTalkieViewProps> = ({
   isOpenMic,
   isTransmitting,
   isSpeakerMuted,
+  mutedPeerUids,
   micLevel,
   micError,
   onToggleEnabled,
@@ -45,6 +48,7 @@ export const WalkieTalkieView: React.FC<WalkieTalkieViewProps> = ({
   onStopPtt,
   onToggleOpenMic,
   onToggleSpeakerMute,
+  onToggleMutePeer,
   backLabel,
   onBack,
 }) => {
@@ -233,32 +237,61 @@ export const WalkieTalkieView: React.FC<WalkieTalkieViewProps> = ({
             {dict.walkieNearbyListTitle}
           </h2>
           <ul className="divide-y divide-[#E5E7EB] dark:divide-[#262C34] border-t border-b border-[#E5E7EB] dark:border-[#262C34]">
-            {peers.map((peer) => (
-              <li
-                key={peer.uid}
-                className="py-3 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <p className="text-[15px] font-semibold text-boda-ink dark:text-boda-ink-light truncate">
-                    {peer.name}
-                  </p>
-                  <p className="text-[13px] text-boda-muted dark:text-boda-muted-light truncate tabular-nums">
-                    {[
-                      peer.stage || null,
-                      dict.awayLabel(peer.distanceKm.toFixed(1)),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                </div>
-                {peer.isSpeaking && (
-                  <Volume2
-                    className="w-5 h-5 text-[#16843B] shrink-0"
-                    aria-label={dict.walkieTransmitting}
-                  />
-                )}
-              </li>
-            ))}
+            {peers.map((peer) => {
+              const isMuted = mutedPeerUids.includes(peer.uid);
+              return (
+                <li
+                  key={peer.uid}
+                  className="py-3 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <p className={`text-[15px] font-semibold truncate ${isMuted ? 'text-boda-muted dark:text-boda-muted-light' : 'text-boda-ink dark:text-boda-ink-light'}`}>
+                        {peer.name}
+                      </p>
+                      {isMuted && (
+                        <span className="text-[11px] font-bold uppercase tracking-wide text-[#D71920] shrink-0">
+                          {dict.walkieMutedTag}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[13px] text-boda-muted dark:text-boda-muted-light truncate tabular-nums">
+                      {[
+                        peer.stage || null,
+                        dict.awayLabel(peer.distanceKm.toFixed(1)),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {!isMuted && peer.isSpeaking && (
+                      <Volume2
+                        className="w-4 h-4 text-[#16843B] shrink-0"
+                        aria-label={dict.walkieTransmitting}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      aria-pressed={isMuted}
+                      onClick={() => onToggleMutePeer(peer.uid)}
+                      className={`min-h-[38px] px-3 rounded-xl border text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        isMuted
+                          ? 'border-[#D71920]/40 bg-[#FCEBED]/60 dark:bg-[#3B2026]/50 text-[#D71920]'
+                          : 'border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-boda-surface-dark text-boda-ink dark:text-boda-ink-light hover:bg-black/5 dark:hover:bg-white/5'
+                      }`}
+                    >
+                      {isMuted ? (
+                        <Volume2 className="w-3.5 h-3.5" />
+                      ) : (
+                        <VolumeX className="w-3.5 h-3.5" />
+                      )}
+                      <span>{isMuted ? dict.walkieUnmutePeer : dict.walkieMutePeer}</span>
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

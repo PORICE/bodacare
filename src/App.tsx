@@ -4,16 +4,20 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, ChevronDown, ChevronRight, MessageSquare, Mic, Phone, Square, WifiOff } from 'lucide-react';
+import { Bell, Bike, ChevronDown, ChevronRight, MessageSquare, Mic, Phone, Square, WifiOff } from 'lucide-react';
 import {
+  ConfirmationResult,
   User as FirebaseUser,
+  RecaptchaVerifier,
+  deleteUser,
   onAuthStateChanged,
-  signInAnonymously,
+  signInWithPhoneNumber,
   signInWithPopup,
   signOut,
 } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   deleteField,
   doc,
   getDoc,
@@ -26,36 +30,45 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { auth, db, googleProvider, testConnection } from './firebase';
+import {
+  OperationType,
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  testConnection,
+} from './firebase';
 import { Language, SosReason, translations } from './translations';
 import {
-  RUIRU_DEFAULT_COORDS,
+  KENYA_DEFAULT_COORDS,
   MAX_LOCATION_AGE_MS,
   StageChairmanContact,
   calculateDistanceKm,
   findLocalStageChairman,
+  formatAlertAge,
+  formatBikeSummary,
   formatSmsHref,
   formatTelHref,
   formatWhatsAppHref,
   getGoogleMapsPinUrl,
   isIncidentExpired,
   isLocationEligible,
+  isValidBikePlate,
+  normalizeBikePlate,
   resolveStageFallbackCoords,
-  formatAlertAge,
 } from './utils/geo';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useResponderLocations } from './hooks/useResponderLocations';
 import { Header } from './components/Header';
 import { LocationBanner } from './components/LocationBanner';
 import { EmergencyCircle, EmergencyVisualState } from './components/EmergencyCircle';
-import { SettingsView } from './components/SettingsView';
+import { ChairmanApplicationItem, SettingsView } from './components/SettingsView';
 import { QuickSetupView } from './components/QuickSetupView';
 import { IncidentItem, IncomingAlertsView } from './components/IncomingAlertsView';
 import {
   EmergencyHistoryView,
   HistoryIncidentItem,
 } from './components/EmergencyHistoryView';
-import { PracticeDrillView } from './components/PracticeDrillView';
 import { ChairmanMetricsView } from './components/ChairmanMetricsView';
 import { VoiceNotePlayer } from './components/VoiceNotePlayer';
 import { WalkieTalkieView } from './components/WalkieTalkieView';
@@ -73,11 +86,34 @@ type ViewMode =
   | 'settings'
   | 'alerts'
   | 'history'
-  | 'drill'
   | 'metrics'
   | 'walkie';
 
 const SOS_REASONS: SosReason[] = ['accident', 'security', 'medical', 'breakdown'];
+
+function hasValidPhone(raw?: string | null): boolean {
+  if (!raw) return false;
+  return raw.replace(/[^\d]/g, '').length >= 9;
+}
+
+function normalizeKenyaE164Phone(raw: string): string | null {
+  const cleaned = raw.trim().replace(/[\s\-()]/g, '');
+  if (!cleaned) return null;
+  if (cleaned.startsWith('+')) {
+    const digits = cleaned.slice(1);
+    return /^\d{9,15}$/.test(digits) ? `+${digits}` : null;
+  }
+  if (/^0[17]\d{8}$/.test(cleaned)) {
+    return `+254${cleaned.slice(1)}`;
+  }
+  if (/^254\d{9}$/.test(cleaned)) {
+    return `+${cleaned}`;
+  }
+  if (/^[17]\d{8}$/.test(cleaned)) {
+    return `+254${cleaned}`;
+  }
+  return null;
+}
 
 const STORAGE_LANG_KEY = 'bodacare_lang';
 const STORAGE_THEME_KEY = 'bodacare_dark';
@@ -128,21 +164,40 @@ export default function App() {
     setWalkieReturnTo(from);
     setViewMode('walkie');
   };
-
   // Rider Profile Form State
+  const [profileExistsInDb, setProfileExistsInDb] = useState(false);
+  const profileExistsInDbRef = useRef(false);
+  profileExistsInDbRef.current = profileExistsInDb;
+
   const [nameInput, setNameInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
   const [stageInput, setStageInput] = useState('');
+  const [bikePlateInput, setBikePlateInput] = useState('');
+  const [bikeColorInput, setBikeColorInput] = useState('');
+  const [bikeModelInput, setBikeModelInput] = useState('');
   const [trustedPhone, setTrustedPhone] = useState('');
   const [isAvailable, setIsAvailable] = useState(true);
   const [isChairman, setIsChairman] = useState(false);
 
-  // Registered Stage Chairmen State
+  // Phone Auth (SMS OTP) State
+  const [phoneAuthOpen, setPhoneAuthOpen] = useState(false);
+  const [authPhoneInput, setAuthPhoneInput] = useState('');
+  const [authCodeInput, setAuthCodeInput] = useState('');
+  const [authPhoneSending, setAuthPhoneSending] = useState(false);
+  const [authPhoneVerifying, setAuthPhoneVerifying] = useState(false);
+  const [authConfirmation, setAuthConfirmation] = useState<ConfirmationResult | null>(null);
+  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
+
+  // Registered Stage Chairmen & 20-Nomination Election State
   const [registeredChairmen, setRegisteredChairmen] = useState<StageChairmanContact[]>([]);
+  const [myChairmanApplication, setMyChairmanApplication] =
+    useState<ChairmanApplicationItem | null>(null);
+  const [stageCandidates, setStageCandidates] = useState<ChairmanApplicationItem[]>([]);
+  const [nominatedCandidateIds, setNominatedCandidateIds] = useState<Record<string, boolean>>({});
 
   // Rider Geo State
   const [coords, setCoords] = useState<{ lat: number; lng: number }>(
-    RUIRU_DEFAULT_COORDS
+    KENYA_DEFAULT_COORDS
   );
   const [gpsStatus, setGpsStatus] = useState<'checking' | 'live' | 'unavailable'>(
     'checking'
@@ -242,7 +297,7 @@ export default function App() {
   // 5 km Open-Call Walkie-Talkie Channel
   const walkie = useWalkieTalkie({
     uid: authUser?.uid ?? null,
-    name: userProfile?.name || nameInput || 'Ruiru Rider',
+    name: userProfile?.name || nameInput || 'Boda Rider',
     stage: userProfile?.stage || stageInput || '',
     lat: coords.lat,
     lng: coords.lng,
@@ -280,10 +335,14 @@ export default function App() {
           const snap = await getDoc(userRef);
           if (snap.exists()) {
             const data = snap.data();
+            setProfileExistsInDb(true);
             setUserProfile(data);
-            setNameInput(data.name || user.displayName || 'Ruiru Rider');
-            setPhoneInput(data.phone || '+254 7');
+            setNameInput(data.name || user.displayName || '');
+            setPhoneInput(data.phone || user.phoneNumber || '');
             setStageInput(data.stage || '');
+            setBikePlateInput(data.bikePlate || '');
+            setBikeColorInput(data.bikeColor || '');
+            setBikeModelInput(data.bikeModel || '');
             setTrustedPhone(data.trustedContactPhone || '');
             setIsAvailable(data.availableForHelp ?? true);
             setIsChairman(data.role === 'chairman');
@@ -291,24 +350,31 @@ export default function App() {
               setCoords({ lat: data.lat, lng: data.lng });
             }
           } else {
-            const defaultProfile = {
+            // Keep a local draft until Quick Setup collects valid phone + bike details
+            const draftProfile = {
               id: user.uid,
-              name: user.displayName || 'Ruiru Rider',
-              phone: '+254 700 000000',
-              stage: 'Ruiru Main Stage',
+              name: user.displayName || '',
+              phone: user.phoneNumber || '',
+              stage: '',
+              bikePlate: '',
+              bikeColor: '',
+              bikeModel: '',
               role: 'rider',
-              lat: RUIRU_DEFAULT_COORDS.lat,
-              lng: RUIRU_DEFAULT_COORDS.lng,
+              lat: KENYA_DEFAULT_COORDS.lat,
+              lng: KENYA_DEFAULT_COORDS.lng,
               availableForHelp: true,
               trustedContactPhone: '',
-              updatedAt: new Date().toISOString(),
+              setupCompleted: false,
             };
-            await setDoc(userRef, defaultProfile);
-            setUserProfile(defaultProfile);
-            setNameInput(defaultProfile.name);
-            setPhoneInput(defaultProfile.phone);
-            setStageInput(defaultProfile.stage);
-            setTrustedPhone(defaultProfile.trustedContactPhone);
+            setProfileExistsInDb(false);
+            setUserProfile(draftProfile);
+            setNameInput(draftProfile.name);
+            setPhoneInput(draftProfile.phone);
+            setStageInput('');
+            setBikePlateInput('');
+            setBikeColorInput('');
+            setBikeModelInput('');
+            setTrustedPhone('');
             setIsAvailable(true);
             setIsChairman(false);
           }
@@ -316,10 +382,24 @@ export default function App() {
           console.error('Profile load error:', err);
         }
       } else {
+        setProfileExistsInDb(false);
         setUserProfile(null);
+        setNameInput('');
+        setPhoneInput('');
+        setStageInput('');
+        setBikePlateInput('');
+        setBikeColorInput('');
+        setBikeModelInput('');
+        setTrustedPhone('');
         setActiveIncident(null);
         setRegisteredChairmen([]);
+        setMyChairmanApplication(null);
+        setStageCandidates([]);
+        setNominatedCandidateIds({});
         setIsChairman(false);
+        setAuthConfirmation(null);
+        setAuthCodeInput('');
+        setPhoneAuthOpen(false);
         cancelVoiceRecording();
         walkie.disableWalkie();
         seenIncomingIdsRef.current.clear();
@@ -349,8 +429,8 @@ export default function App() {
           name: d.name || 'Stage Chairman',
           phone: d.phone || '',
           stage: d.stage || '',
-          lat: typeof d.lat === 'number' ? d.lat : RUIRU_DEFAULT_COORDS.lat,
-          lng: typeof d.lng === 'number' ? d.lng : RUIRU_DEFAULT_COORDS.lng,
+          lat: typeof d.lat === 'number' ? d.lat : KENYA_DEFAULT_COORDS.lat,
+          lng: typeof d.lng === 'number' ? d.lng : KENYA_DEFAULT_COORDS.lng,
         });
       });
       setRegisteredChairmen(list);
@@ -363,6 +443,97 @@ export default function App() {
     if (!authUser) return;
     loadRegisteredChairmen();
   }, [authUser?.uid, activeIncident?.id]);
+
+  // Load 20-nomination stage chairman applications & user's own votes
+  const loadChairmanElectionData = useCallback(async () => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+
+    try {
+      const myAppSnap = await getDoc(doc(db, 'chairmanApplications', uid));
+      if (myAppSnap.exists()) {
+        const d = myAppSnap.data();
+        setMyChairmanApplication({
+          id: myAppSnap.id,
+          applicantId: d.applicantId,
+          name: d.name || '',
+          phone: d.phone || '',
+          stage: d.stage || '',
+          lat: typeof d.lat === 'number' ? d.lat : undefined,
+          lng: typeof d.lng === 'number' ? d.lng : undefined,
+          nominationCount: typeof d.nominationCount === 'number' ? d.nominationCount : 0,
+          status: d.status === 'approved' ? 'approved' : 'pending',
+          createdAt: d.createdAt || '',
+        });
+      } else {
+        setMyChairmanApplication(null);
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.GET, `chairmanApplications/${uid}`);
+    }
+
+    const savedStage = (userProfile?.stage || '').trim();
+    if (!savedStage) {
+      setStageCandidates([]);
+      setNominatedCandidateIds({});
+      return;
+    }
+
+    try {
+      const q = query(
+        collection(db, 'chairmanApplications'),
+        where('stage', '==', savedStage),
+        limit(50)
+      );
+      const snap = await getDocs(q);
+      const list: ChairmanApplicationItem[] = [];
+      snap.forEach((docSnap) => {
+        const d = docSnap.data();
+        if (d.status !== 'pending') return;
+        list.push({
+          id: docSnap.id,
+          applicantId: d.applicantId,
+          name: d.name || 'Rider',
+          phone: d.phone || '',
+          stage: d.stage || savedStage,
+          lat: typeof d.lat === 'number' ? d.lat : undefined,
+          lng: typeof d.lng === 'number' ? d.lng : undefined,
+          nominationCount: typeof d.nominationCount === 'number' ? d.nominationCount : 0,
+          status: d.status === 'approved' ? 'approved' : 'pending',
+          createdAt: d.createdAt || '',
+        });
+      });
+      list.sort((a, b) => b.nominationCount - a.nominationCount);
+      setStageCandidates(list);
+
+      const nomChecks = await Promise.all(
+        list
+          .filter((cand) => cand.applicantId !== uid)
+          .map(async (cand) => {
+            try {
+              const nomSnap = await getDoc(
+                doc(db, 'chairmanApplications', cand.id, 'nominations', uid)
+              );
+              return [cand.id, nomSnap.exists()] as const;
+            } catch {
+              return [cand.id, false] as const;
+            }
+          })
+      );
+      const nextMap: Record<string, boolean> = {};
+      for (const [candId, exists] of nomChecks) {
+        if (exists) nextMap[candId] = true;
+      }
+      setNominatedCandidateIds(nextMap);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, 'chairmanApplications');
+    }
+  }, [userProfile?.stage]);
+
+  useEffect(() => {
+    if (!authUser || viewMode !== 'settings') return;
+    void loadChairmanElectionData();
+  }, [authUser?.uid, viewMode, userProfile?.stage, loadChairmanElectionData]);
 
   const locationUserId = authUser?.uid;
   const requestRiderLocation = useCallback(async () => {
@@ -384,7 +555,7 @@ export default function App() {
       const point = { lat: position.coords.latitude, lng: position.coords.longitude };
       setCoords(point);
       setGpsStatus('live');
-      if (locationUserId) {
+      if (locationUserId && profileExistsInDbRef.current) {
         updateDoc(doc(db, 'users', locationUserId), {
           ...point, accuracy: position.coords.accuracy, updatedAt: capturedAt,
         }).catch(() => {});
@@ -433,9 +604,11 @@ export default function App() {
       if (!isLocationEligible(capturedAt, fix.accuracy)) return;
       lastGpsPushRef.current = now;
       const nextCoords = { lat: fix.latitude, lng: fix.longitude };
-      updateDoc(doc(db, 'users', authUser.uid), {
-        ...nextCoords, accuracy: fix.accuracy, updatedAt: capturedAt,
-      }).catch(() => {});
+      if (profileExistsInDbRef.current) {
+        updateDoc(doc(db, 'users', authUser.uid), {
+          ...nextCoords, accuracy: fix.accuracy, updatedAt: capturedAt,
+        }).catch(() => {});
+      }
 
       const incidentId = activeIncidentIdRef.current;
       if (!incidentId) return;
@@ -475,7 +648,7 @@ export default function App() {
     };
   }, [shouldStreamGps, authUser?.uid]);
 
-  // Listen to active eligible helpers within Ruiru pilot
+  // Listen to active eligible helpers nationwide
   useEffect(() => {
     if (!authUser) {
       setAvailableHelpersList([]);
@@ -689,6 +862,15 @@ export default function App() {
   };
 
   // Auth Handlers
+  const clearRecaptcha = () => {
+    if (recaptchaVerifierRef.current) {
+      try {
+        recaptchaVerifierRef.current.clear();
+      } catch {}
+      recaptchaVerifierRef.current = null;
+    }
+  };
+
   const handleGoogleLogin = async () => {
     setAuthError(null);
     try {
@@ -698,22 +880,103 @@ export default function App() {
     }
   };
 
-  const handleAnonLogin = async () => {
+  const handleSendPhoneCode = async (e: React.FormEvent) => {
+    e.preventDefault();
     setAuthError(null);
-    try {
-      await signInAnonymously(auth);
-    } catch {
-      setAuthError(dict.authErrorFallback);
+    const e164 = normalizeKenyaE164Phone(authPhoneInput);
+    if (!e164) {
+      setAuthError(dict.phoneAuthInvalidPhone);
+      return;
     }
+    setAuthPhoneSending(true);
+    try {
+      clearRecaptcha();
+      const verifier = new RecaptchaVerifier(auth, 'phone-recaptcha-container', {
+        size: 'invisible',
+      });
+      recaptchaVerifierRef.current = verifier;
+      const result = await signInWithPhoneNumber(auth, e164, verifier);
+      setAuthConfirmation(result);
+    } catch (err: any) {
+      clearRecaptcha();
+      if (err?.code === 'auth/operation-not-allowed') {
+        setAuthError(dict.phoneAuthDisabled);
+      } else if (err?.code === 'auth/invalid-phone-number') {
+        setAuthError(dict.phoneAuthInvalidPhone);
+      } else {
+        setAuthError(dict.authErrorFallback);
+      }
+    } finally {
+      setAuthPhoneSending(false);
+    }
+  };
+
+  const handleVerifyPhoneCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authConfirmation) return;
+    setAuthError(null);
+    const code = authCodeInput.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setAuthError(dict.phoneAuthInvalidCode);
+      return;
+    }
+    setAuthPhoneVerifying(true);
+    try {
+      await authConfirmation.confirm(code);
+      clearRecaptcha();
+    } catch {
+      setAuthError(dict.phoneAuthInvalidCode);
+    } finally {
+      setAuthPhoneVerifying(false);
+    }
+  };
+
+  const handleResetPhoneAuth = () => {
+    clearRecaptcha();
+    setAuthConfirmation(null);
+    setAuthCodeInput('');
+    setAuthError(null);
   };
 
   const handleLogout = async () => {
     await signOut(auth);
   };
 
+  const handleDeleteAccount = async (): Promise<boolean> => {
+    const user = auth.currentUser;
+    if (!user) return false;
+    try {
+      if (myChairmanApplication?.status === 'pending') {
+        await deleteDoc(doc(db, 'chairmanApplications', user.uid)).catch(() => {});
+      }
+      if (profileExistsInDbRef.current) {
+        await deleteDoc(doc(db, 'users', user.uid));
+      }
+      await deleteUser(user);
+      return true;
+    } catch (err) {
+      console.error('Delete account error:', err);
+      return false;
+    }
+  };
+
   // Profile Save Handler
   const handleSaveProfile = async (): Promise<boolean> => {
     if (!authUser) return false;
+    const cleanedName = nameInput.trim().slice(0, 100);
+    const cleanedPhone = phoneInput.trim().slice(0, 32);
+    const normalizedPlate = normalizeBikePlate(bikePlateInput);
+    const cleanedColor = bikeColorInput.trim().slice(0, 32);
+    const cleanedModel = bikeModelInput.trim().slice(0, 60);
+    if (
+      !cleanedName ||
+      !hasValidPhone(cleanedPhone) ||
+      !isValidBikePlate(normalizedPlate) ||
+      !cleanedColor
+    ) {
+      return false;
+    }
+
     try {
       const trimmedStage = stageInput.trim().slice(0, 100);
       let fallbackLocation: { lat: number; lng: number } | undefined;
@@ -725,29 +988,140 @@ export default function App() {
         }
       }
 
-      const updated = {
-        name: nameInput.trim().slice(0, 100) || 'Ruiru Rider',
-        phone: phoneInput.trim().slice(0, 32) || '+254 700 000000',
+      const nowIso = new Date().toISOString();
+      const baseFields = {
+        name: cleanedName,
+        phone: cleanedPhone,
         stage: trimmedStage,
+        bikePlate: normalizedPlate,
+        bikeColor: cleanedColor,
+        bikeModel: cleanedModel,
         trustedContactPhone: trustedPhone.trim().slice(0, 32),
         availableForHelp: isAvailable,
-        role: isChairman ? 'chairman' : 'rider',
         setupCompleted: true,
+        updatedAt: nowIso,
       };
-      await updateDoc(doc(db, 'users', authUser.uid), fallbackLocation
-        ? { ...updated, ...fallbackLocation, accuracy: deleteField() }
-        : updated);
-      setUserProfile((prev: any) => ({ ...prev, ...updated, ...fallbackLocation }));
+
+      const userRef = doc(db, 'users', authUser.uid);
+      if (!profileExistsInDbRef.current) {
+        const newDoc = {
+          id: authUser.uid,
+          ...baseFields,
+          role: 'rider' as const,
+          lat: fallbackLocation?.lat ?? coords.lat,
+          lng: fallbackLocation?.lng ?? coords.lng,
+        };
+        await setDoc(userRef, newDoc);
+        setProfileExistsInDb(true);
+        setUserProfile(newDoc);
+      } else {
+        await updateDoc(
+          userRef,
+          fallbackLocation
+            ? { ...baseFields, ...fallbackLocation, accuracy: deleteField() }
+            : baseFields
+        );
+        setUserProfile((prev: any) => ({ ...prev, ...baseFields, ...fallbackLocation }));
+      }
+      setBikePlateInput(normalizedPlate);
       await loadRegisteredChairmen();
       return true;
-    } catch {
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${authUser.uid}`);
       return false;
     }
   };
 
+  // Stage Chairman 20-Nomination Handlers
+  const handleApplyChairman = async (phone: string) => {
+    if (!authUser) throw new Error('Not signed in');
+    const savedStage = (userProfile?.stage || '').trim();
+    if (!savedStage) throw new Error('Stage required');
+    const nowIso = new Date().toISOString();
+    const payload = {
+      applicantId: authUser.uid,
+      name: (userProfile?.name || nameInput || 'Boda Rider').trim().slice(0, 100),
+      phone: phone.trim().slice(0, 32),
+      stage: savedStage,
+      lat: coords.lat,
+      lng: coords.lng,
+      nominationCount: 0,
+      status: 'pending' as const,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    await setDoc(doc(db, 'chairmanApplications', authUser.uid), payload);
+    await loadChairmanElectionData();
+  };
+
+  const handleWithdrawChairmanApplication = async () => {
+    if (!authUser) throw new Error('Not signed in');
+    await deleteDoc(doc(db, 'chairmanApplications', authUser.uid));
+    await loadChairmanElectionData();
+  };
+
+  const handleClaimChairmanRole = async () => {
+    if (!authUser || !myChairmanApplication) throw new Error('No application');
+    const nowIso = new Date().toISOString();
+    // Sequential writes so firestore.rules hasValidChairmanApproval() sees status == 'approved' via get()
+    if (myChairmanApplication.status !== 'approved') {
+      await updateDoc(doc(db, 'chairmanApplications', authUser.uid), {
+        status: 'approved',
+        updatedAt: nowIso,
+      });
+    }
+    await updateDoc(doc(db, 'users', authUser.uid), {
+      role: 'chairman',
+      updatedAt: nowIso,
+    });
+    setIsChairman(true);
+    setUserProfile((prev: any) => ({ ...prev, role: 'chairman' }));
+    await Promise.all([loadRegisteredChairmen(), loadChairmanElectionData()]);
+  };
+
+  const handleToggleNominate = async (candidate: ChairmanApplicationItem) => {
+    if (!authUser || candidate.applicantId === authUser.uid) return;
+    const appRef = doc(db, 'chairmanApplications', candidate.id);
+    const nomRef = doc(db, 'chairmanApplications', candidate.id, 'nominations', authUser.uid);
+    const nowIso = new Date().toISOString();
+
+    await runTransaction(db, async (transaction) => {
+      const [appSnap, nomSnap] = await Promise.all([
+        transaction.get(appRef),
+        transaction.get(nomRef),
+      ]);
+      const appData = appSnap.data();
+      if (!appData || appData.status !== 'pending') {
+        throw new Error('Application closed');
+      }
+      const currentCount =
+        typeof appData.nominationCount === 'number' ? appData.nominationCount : 0;
+      if (nomSnap.exists()) {
+        transaction.delete(nomRef);
+        transaction.update(appRef, {
+          nominationCount: Math.max(0, currentCount - 1),
+          updatedAt: nowIso,
+        });
+      } else {
+        transaction.set(nomRef, {
+          applicantId: candidate.id,
+          voterId: authUser.uid,
+          stage: appData.stage,
+          createdAt: nowIso,
+        });
+        transaction.update(appRef, {
+          nominationCount: currentCount + 1,
+          updatedAt: nowIso,
+        });
+      }
+    });
+
+    await loadChairmanElectionData();
+  };
+
   const handleToggleAvailable = async (next: boolean) => {
     setIsAvailable(next);
-    if (!authUser) return;
+    if (!authUser || !profileExistsInDbRef.current) return;
     if (next && gpsStatus !== 'live') void requestRiderLocation();
     try {
       await updateDoc(doc(db, 'users', authUser.uid), {
@@ -822,8 +1196,11 @@ export default function App() {
         updatedAt: string;
       } = {
         riderId: authUser.uid,
-        riderName: userProfile?.name || 'Ruiru Rider',
-        riderPhone: userProfile?.phone || '+254 700 000000',
+        riderName: userProfile?.name || nameInput || 'Boda Rider',
+        riderPhone: userProfile?.phone || phoneInput.trim() || '',
+        riderBikePlate: userProfile?.bikePlate || bikePlateInput || '',
+        riderBikeColor: userProfile?.bikeColor || bikeColorInput || '',
+        riderBikeModel: userProfile?.bikeModel || bikeModelInput || '',
         stage: stage || '',
         lat,
         lng,
@@ -1079,8 +1456,11 @@ export default function App() {
         transaction.set(respRef, {
           incidentId,
           responderId: authUser.uid,
-          responderName: userProfile?.name || 'Community Member',
-          responderPhone: userProfile?.phone || '+254 700 000000',
+          responderName: userProfile?.name || nameInput || 'Community Member',
+          responderPhone: userProfile?.phone || phoneInput.trim() || '',
+          responderBikePlate: userProfile?.bikePlate || bikePlateInput || '',
+          responderBikeColor: userProfile?.bikeColor || bikeColorInput || '',
+          responderBikeModel: userProfile?.bikeModel || bikeModelInput || '',
           distanceKm: calculateDistanceKm(coords.lat, coords.lng, data.lat, data.lng),
           status: action,
           createdAt: previous.data()?.createdAt ?? now,
@@ -1288,9 +1668,19 @@ export default function App() {
       effectiveTrustedPhone.replace(/[^\d]/g, '').length >= 6;
     const pinLat = activeIncident?.lat ?? coords.lat;
     const pinLng = activeIncident?.lng ?? coords.lng;
+    const riderBikeColor = activeIncident?.riderBikeColor || userProfile?.bikeColor || bikeColorInput;
+    const localizedRiderColor = riderBikeColor
+      ? dict.bikeColors[riderBikeColor] ?? riderBikeColor
+      : undefined;
+    const riderBikeSummary = formatBikeSummary(
+      activeIncident?.riderBikePlate || userProfile?.bikePlate || bikePlateInput,
+      localizedRiderColor,
+      activeIncident?.riderBikeModel || userProfile?.bikeModel || bikeModelInput
+    );
     const trustedMessage = dict.trustedSosMessage({
-      name: userProfile?.name || nameInput || 'Ruiru Rider',
+      name: userProfile?.name || nameInput || 'Boda Rider',
       stage: activeIncident?.stage || userProfile?.stage || stageInput,
+      bike: riderBikeSummary || undefined,
       reason: activeIncident?.reason
         ? dict.reasons[activeIncident.reason]
         : undefined,
@@ -1488,15 +1878,29 @@ export default function App() {
                     const hasPhone =
                       typeof helper.responderPhone === 'string' &&
                       helper.responderPhone.replace(/[^\d]/g, '').length >= 6;
+                    const helperColor = helper.responderBikeColor
+                      ? dict.bikeColors[helper.responderBikeColor] ?? helper.responderBikeColor
+                      : null;
+                    const helperBikeSummary = formatBikeSummary(
+                      helper.responderBikePlate,
+                      helperColor,
+                      helper.responderBikeModel
+                    );
                     return (
                       <div
                         key={helper.id}
-                        className="px-3.5 py-2 flex items-center justify-between gap-3"
+                        className="px-3.5 py-2.5 flex items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
                           <p className="text-[15px] font-bold text-boda-ink dark:text-boda-ink-light truncate">
                             {helper.responderName || dict.helpersComingTitle}
                           </p>
+                          {helperBikeSummary && (
+                            <p className="text-[12px] font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1 mt-0.5 truncate">
+                              <Bike className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">{helperBikeSummary}</span>
+                            </p>
+                          )}
                           {distanceKm !== undefined && (
                             <p className="text-[13px] text-boda-muted dark:text-boda-muted-light">
                               {dict.awayLabel(distanceKm.toFixed(1))}
@@ -1648,21 +2052,100 @@ export default function App() {
       </div>
 
       <div className="space-y-3">
-        <button
-          type="button"
-          onClick={handleGoogleLogin}
-          className="w-full min-h-[48px] px-4 rounded-xl bg-[#15172B] dark:bg-boda-surface text-white dark:text-boda-ink text-[16px] font-semibold inline-flex items-center justify-center gap-3 hover:opacity-90 transition-opacity"
-        >
-          <span>{dict.signInWithGoogle}</span>
-        </button>
+        <div id="phone-recaptcha-container" />
+        {!phoneAuthOpen ? (
+          <>
+            <button
+              type="button"
+              onClick={handleGoogleLogin}
+              className="w-full min-h-[48px] px-4 rounded-xl bg-[#15172B] dark:bg-boda-surface text-white dark:text-boda-ink text-[16px] font-semibold inline-flex items-center justify-center gap-3 hover:opacity-90 transition-opacity"
+            >
+              <span>{dict.signInWithGoogle}</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={handleAnonLogin}
-          className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] text-boda-ink dark:text-boda-ink-light text-[16px] font-semibold inline-flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-        >
-          {dict.quickDemoLogin}
-        </button>
+            <div className="flex items-center gap-3 text-[13px] text-boda-muted dark:text-boda-muted-light">
+              <span className="h-px flex-1 bg-[#E5E7EB] dark:bg-[#2A3038]" />
+              <span>{dict.authOrDivider}</span>
+              <span className="h-px flex-1 bg-[#E5E7EB] dark:bg-[#2A3038]" />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAuthError(null);
+                setPhoneAuthOpen(true);
+              }}
+              className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] text-boda-ink dark:text-boda-ink-light text-[16px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+            >
+              <Phone className="w-4 h-4" />
+              <span>{dict.signInWithPhone}</span>
+            </button>
+          </>
+        ) : !authConfirmation ? (
+          <form onSubmit={handleSendPhoneCode} className="space-y-3 rounded-2xl border border-[#E5E7EB] dark:border-[#2A3038] bg-boda-surface dark:bg-boda-surface-dark p-4">
+            <p className="text-[15px] font-bold text-boda-ink dark:text-boda-ink-light">
+              {dict.phoneAuthTitle}
+            </p>
+            <input
+              type="tel"
+              autoComplete="tel"
+              value={authPhoneInput}
+              onChange={(e) => setAuthPhoneInput(e.target.value)}
+              placeholder="+254 712 345 678"
+              required
+              className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-boda-dark text-[16px]"
+            />
+            <button
+              type="submit"
+              disabled={authPhoneSending}
+              className="w-full min-h-[48px] rounded-xl bg-[#15172B] dark:bg-boda-surface text-white dark:text-boda-ink text-[15px] font-semibold disabled:opacity-60"
+            >
+              {authPhoneSending ? dict.phoneAuthSending : dict.phoneAuthSendCode}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                handleResetPhoneAuth();
+                setPhoneAuthOpen(false);
+              }}
+              className="w-full min-h-[40px] text-[14px] font-semibold text-boda-muted dark:text-boda-muted-light underline"
+            >
+              {dict.signInWithGoogle}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleVerifyPhoneCode} className="space-y-3 rounded-2xl border border-[#E5E7EB] dark:border-[#2A3038] bg-boda-surface dark:bg-boda-surface-dark p-4">
+            <label htmlFor="sms-otp" className="block text-[14px] font-bold text-boda-ink dark:text-boda-ink-light">
+              {dict.phoneAuthCodeLabel}
+            </label>
+            <input
+              id="sms-otp"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={authCodeInput}
+              onChange={(e) => setAuthCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="123456"
+              required
+              className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-boda-dark text-[20px] font-bold tracking-[0.25em] text-center"
+            />
+            <button
+              type="submit"
+              disabled={authPhoneVerifying}
+              className="w-full min-h-[48px] rounded-xl bg-[#16843B] text-white text-[15px] font-semibold disabled:opacity-60"
+            >
+              {authPhoneVerifying ? dict.phoneAuthVerifying : dict.phoneAuthVerify}
+            </button>
+            <button
+              type="button"
+              onClick={handleResetPhoneAuth}
+              className="w-full min-h-[40px] text-[14px] font-semibold text-boda-muted dark:text-boda-muted-light underline"
+            >
+              {dict.phoneAuthChangeNumber}
+            </button>
+          </form>
+        )}
         <a href="tel:112" className="flex min-h-12 items-center justify-center font-semibold underline">
           {dict.call112}
         </a>
@@ -1712,8 +2195,10 @@ export default function App() {
         {authUser &&
           userProfile &&
           !(
-            !userProfile.setupCompleted &&
-            (!userProfile.phone || userProfile.phone === '+254 700 000000')
+            !userProfile.setupCompleted ||
+            !hasValidPhone(userProfile.phone) ||
+            !userProfile.bikePlate ||
+            !userProfile.bikeColor
           ) &&
           viewMode === 'sos' &&
           isAvailable &&
@@ -1742,8 +2227,10 @@ export default function App() {
           renderAuthScreen()
         ) : !userProfile ? (
           <div className="flex-1" />
-        ) : !userProfile.setupCompleted &&
-          (!userProfile.phone || userProfile.phone === '+254 700 000000') &&
+        ) : (!userProfile.setupCompleted ||
+            !hasValidPhone(userProfile.phone) ||
+            !userProfile.bikePlate ||
+            !userProfile.bikeColor) &&
           !activeIncident ? (
           <QuickSetupView
             dict={dict}
@@ -1753,6 +2240,14 @@ export default function App() {
             setNameInput={setNameInput}
             phoneInput={phoneInput}
             setPhoneInput={setPhoneInput}
+            stageInput={stageInput}
+            setStageInput={setStageInput}
+            bikePlateInput={bikePlateInput}
+            setBikePlateInput={setBikePlateInput}
+            bikeColorInput={bikeColorInput}
+            setBikeColorInput={setBikeColorInput}
+            bikeModelInput={bikeModelInput}
+            setBikeModelInput={setBikeModelInput}
             locationReady={gpsStatus === 'live'}
             onEnableLocation={requestRiderLocation}
             onCompleteSetup={handleSaveProfile}
@@ -1764,12 +2259,20 @@ export default function App() {
             onChangeLang={setLang}
             isDark={isDark}
             onChangeTheme={setIsDark}
+            currentUid={authUser.uid}
+            savedStage={(userProfile.stage || '').trim()}
             nameInput={nameInput}
             setNameInput={setNameInput}
             phoneInput={phoneInput}
             setPhoneInput={setPhoneInput}
             stageInput={stageInput}
             setStageInput={setStageInput}
+            bikePlateInput={bikePlateInput}
+            setBikePlateInput={setBikePlateInput}
+            bikeColorInput={bikeColorInput}
+            setBikeColorInput={setBikeColorInput}
+            bikeModelInput={bikeModelInput}
+            setBikeModelInput={setBikeModelInput}
             trustedPhone={trustedPhone}
             setTrustedPhone={setTrustedPhone}
             isAvailable={isAvailable}
@@ -1777,8 +2280,14 @@ export default function App() {
             notificationPermission={notificationPermission}
             onRequestNotifications={handleRequestNotifications}
             isChairman={isChairman}
-            setIsChairman={setIsChairman}
             localChairman={settingsChairman}
+            myChairmanApplication={myChairmanApplication}
+            stageCandidates={stageCandidates}
+            nominatedCandidateIds={nominatedCandidateIds}
+            onApplyChairman={handleApplyChairman}
+            onWithdrawChairmanApplication={handleWithdrawChairmanApplication}
+            onClaimChairmanRole={handleClaimChairmanRole}
+            onToggleNominate={handleToggleNominate}
             onSaveProfile={handleSaveProfile}
             onOpenNearbyAlerts={() => openAlerts('settings')}
             nearbyAlertsCount={nearbyIncomingAlerts.length}
@@ -1786,10 +2295,10 @@ export default function App() {
             walkieEnabled={walkie.isEnabled}
             walkiePeersCount={walkie.peers.length}
             onOpenHistory={handleOpenHistory}
-            onStartPracticeDrill={() => setViewMode('drill')}
             onOpenChairmanMetrics={handleOpenChairmanMetrics}
             onBackToSos={() => setViewMode('sos')}
             onLogout={handleLogout}
+            onDeleteAccount={handleDeleteAccount}
           />
         ) : viewMode === 'walkie' ? (
           <WalkieTalkieView
@@ -1802,6 +2311,7 @@ export default function App() {
             isOpenMic={walkie.isOpenMic}
             isTransmitting={walkie.isTransmitting}
             isSpeakerMuted={walkie.isSpeakerMuted}
+            mutedPeerUids={walkie.mutedPeerUids}
             micLevel={walkie.micLevel}
             micError={walkie.micError}
             onToggleEnabled={walkie.toggleEnabled}
@@ -1809,6 +2319,7 @@ export default function App() {
             onStopPtt={walkie.stopPtt}
             onToggleOpenMic={walkie.toggleOpenMic}
             onToggleSpeakerMute={walkie.toggleSpeakerMute}
+            onToggleMutePeer={walkie.toggleMutePeer}
             backLabel={walkieReturnTo === 'sos' ? dict.backToSos : dict.backToSettings}
             onBack={() => setViewMode(walkieReturnTo)}
           />
@@ -1824,6 +2335,7 @@ export default function App() {
             onConfirmArrival={(id) => handleConfirmArrival(id, true)}
             backLabel={alertsReturnTo === 'settings' ? dict.backToSettings : dict.backToSos}
             onBack={() => setViewMode(alertsReturnTo)}
+            stageChairmen={registeredChairmen}
           />
         ) : viewMode === 'history' ? (
           <EmergencyHistoryView
@@ -1834,11 +2346,6 @@ export default function App() {
             error={historyError}
             onRetry={loadHistory}
             onBack={() => setViewMode('settings')}
-          />
-        ) : viewMode === 'drill' ? (
-          <PracticeDrillView
-            dict={dict}
-            onExit={() => setViewMode('settings')}
           />
         ) : viewMode === 'metrics' ? (
           <ChairmanMetricsView

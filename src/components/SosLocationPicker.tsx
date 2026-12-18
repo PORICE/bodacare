@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { APIProvider, APILoadingStatus, AdvancedMarker, Map, useApiLoadingStatus } from '@vis.gl/react-google-maps';
 import type { Language, Translations } from '../translations';
 import { getGoogleMapsPinUrl } from '../utils/geo';
-import { MAPS_API_KEY } from '../utils/maps';
+import { MAPS_API_KEY, MAPS_MAP_ID } from '../utils/maps';
 
 type Point = google.maps.LatLngLiteral;
 
@@ -14,7 +14,7 @@ function PinMap({ center, pin, pick }: { center: Point; pin: Point | null; pick:
       className="h-56 w-full overflow-hidden rounded-xl"
       defaultCenter={center}
       defaultZoom={15}
-      mapId="DEMO_MAP_ID"
+      mapId={MAPS_MAP_ID}
       gestureHandling="greedy"
       disableDefaultUI
       zoomControl

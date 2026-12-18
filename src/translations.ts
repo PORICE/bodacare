@@ -16,8 +16,6 @@ export interface Translations {
   responseSending: string;
   responseFailed: string;
   responseDismissed: string;
-  practiceSimulateCall: string;
-  practiceCallComplete: string;
   hideAlertMap: string;
   showAlertMap: string;
   setupLocationTitle: string;
@@ -34,11 +32,6 @@ export interface Translations {
   setupLaterInstall: string;
   setupLaterNotifications: string;
   sosPinSelected: string;
-  practiceDemoLocation: string;
-  practiceOnly: string;
-  practiceFailedHint: string;
-  practiceFinished: string;
-  practiceSimulateFailure: string;
   sosSharedPin: string;
   sosPinBadge: string;
   responseSaved: Record<'coming' | 'withdraw' | 'arrive', string>;
@@ -73,7 +66,18 @@ export interface Translations {
   setupTitle: string;
   setupSubtitle: string;
   signInWithGoogle: string;
-  quickDemoLogin: string;
+  signInWithPhone: string;
+  authOrDivider: string;
+  phoneAuthTitle: string;
+  phoneAuthSendCode: string;
+  phoneAuthSending: string;
+  phoneAuthCodeLabel: string;
+  phoneAuthVerify: string;
+  phoneAuthVerifying: string;
+  phoneAuthChangeNumber: string;
+  phoneAuthInvalidPhone: string;
+  phoneAuthInvalidCode: string;
+  phoneAuthDisabled: string;
   authErrorFallback: string;
 
   // Settings
@@ -91,12 +95,33 @@ export interface Translations {
   fullNameLabel: string;
   phoneLabel: string;
   stageLabel: string;
+  bikePlateLabel: string;
+  bikePlatePlaceholder: string;
+  bikePlateError: string;
+  bikeColorLabel: string;
+  bikeColorSelectOption: string;
+  bikeColorCustomOption: string;
+  bikeColorCustomPlaceholder: string;
+  bikeColorRequiredError: string;
+  bikeModelLabel: string;
+  bikeModelPlaceholder: string;
+  bikeColors: Record<string, string>;
+  riderBikeLabel: string;
+  helperBikeLabel: string;
+  setupSafetyNotice: string;
   trustedContactLabel: string;
   trustedContactPlaceholder: string;
   saveProfile: string;
   profileSaved: string;
   profileSaveError: string;
   signOut: string;
+  deleteAccountButton: string;
+  deleteAccountConfirmTitle: string;
+  deleteAccountConfirmHint: string;
+  deleteAccountCancel: string;
+  deleteAccountConfirm: string;
+  deleteAccountDeleting: string;
+  deleteAccountError: string;
 
   // Incoming Responder Alerts
   nearbyAlertsTitle: string;
@@ -163,11 +188,12 @@ export interface Translations {
   trustedSosMessage: (params: {
     name: string;
     stage?: string;
+    bike?: string;
     reason?: string;
     pinUrl: string;
   }) => string;
 
-  // Ruiru Stage Presets
+  // Kenya Stage Presets
   stageNoneOption: string;
   stageCustomOption: string;
   stageCustomPlaceholder: string;
@@ -202,14 +228,27 @@ export interface Translations {
   alertExpiredNotice: string;
   startedAgoLabel: (age: string) => string;
 
-  // Local Practice Drill Mode
-  practiceDrillTitle: string;
-  practiceDrillHint: string;
-  startPracticeDrill: string;
-  practiceDrillBanner: string;
-  exitPracticeDrill: string;
-  simulateHelperComing: string;
-  simulateHelperArrived: string;
+  // Stage Chairman 20-Nomination Election
+  chairmanApplyTitle: string;
+  chairmanApplyHint: string;
+  chairmanApplyButton: string;
+  chairmanApplyPhoneLabel: string;
+  chairmanApplyStageRequired: string;
+  chairmanApplyPhoneError: string;
+  chairmanAppPendingTitle: string;
+  chairmanAppProgress: (count: number, required: number) => string;
+  chairmanAppReadyTitle: string;
+  chairmanAppClaimButton: string;
+  chairmanAppWithdrawButton: string;
+  chairmanCandidatesTitle: string;
+  chairmanNominateButton: string;
+  chairmanNominatedButton: string;
+  chairmanNoCandidates: string;
+  chairmanSelfBadge: string;
+  chairmanNeedStageHint: string;
+  chairmanApprovedBadge: string;
+  chairmanActionError: string;
+  chairmanClaimedNotice: string;
 
   // Stage Chairman Pilot Metrics
   chairmanMetricsTitle: string;
@@ -257,6 +296,35 @@ export interface Translations {
   walkieMicDenied: string;
   walkieNearbyListTitle: string;
   walkieYouSpeaking: string;
+  walkieMutePeer: string;
+  walkieUnmutePeer: string;
+  walkieMutedTag: string;
+
+  // Responder Live Route
+  routeLoading: string;
+  routeSummary: (km: string, min: number) => string;
+  routeUnavailable: string;
+  routeYouToRider: string;
+  respondingHeading: string;
+  arrivedHeading: string;
+  openInMaps: string;
+  rescueRequestHeading: string;
+  rescueTargetLabel: string;
+  closestPathBadge: string;
+  savedKmLabel: (km: string) => string;
+  nextTurnLabel: string;
+  turnByTurnTitle: (count: number) => string;
+  hideStepsLabel: string;
+  recenterRouteLabel: string;
+  routeArriveLabel: string;
+  etaArrivalTimeLabel: (time: string) => string;
+  etaMinutesShort: (min: number) => string;
+  etaLiveLabel: string;
+  etaCalculating: string;
+  checkpointsTitle: (count: number) => string;
+  checkpointFromYou: (km: string) => string;
+  checkpointLoading: string;
+  checkpointTypes: Record<string, string>;
 }
 
 export const translations: Record<Language, Translations> = {
@@ -272,8 +340,6 @@ export const translations: Record<Language, Translations> = {
     responseSending: "Sending response…",
     responseFailed: "Response not sent",
     responseDismissed: 'Response saved. This alert is hidden.',
-    practiceSimulateCall: 'Practise calling 112',
-    practiceCallComplete: 'Practice call complete. No number was dialled.',
     hideAlertMap: "Hide map",
     showAlertMap: "Show map",
     setupLocationTitle: "Location for SOS",
@@ -290,11 +356,6 @@ export const translations: Record<Language, Translations> = {
     setupLaterInstall: "Install Boda Care",
     setupLaterNotifications: "Turn on alert notifications",
     sosPinSelected: "Selected location",
-    practiceDemoLocation: "Demo location",
-    practiceOnly: "Practice only",
-    practiceFailedHint: "In a real emergency, use Call 112 if the SOS does not go through.",
-    practiceFinished: "Practice complete. No location was shared.",
-    practiceSimulateFailure: "Practise a failed send",
     sosSharedPin: "SOS location shared",
     sosPinBadge: "PIN",
     responseSaved: { coming: "You're marked as coming", withdraw: 'Your response was withdrawn', arrive: 'Arrival confirmed' },
@@ -331,9 +392,20 @@ export const translations: Record<Language, Translations> = {
     trustedContactFailed: 'Trusted contact SMS could not be sent.',
 
     setupTitle: 'Boda Care Africa',
-    setupSubtitle: 'Sign in once to set up one-tap SOS alerts in Ruiru.',
+    setupSubtitle: 'Sign in once to set up one-tap SOS alerts anywhere in Kenya.',
     signInWithGoogle: 'Continue with Google',
-    quickDemoLogin: 'Quick demo sign in',
+    signInWithPhone: 'Continue with Phone Number',
+    authOrDivider: 'or',
+    phoneAuthTitle: 'Sign in with SMS code',
+    phoneAuthSendCode: 'Send SMS code',
+    phoneAuthSending: 'Sending code…',
+    phoneAuthCodeLabel: '6-digit verification code',
+    phoneAuthVerify: 'Verify & sign in',
+    phoneAuthVerifying: 'Verifying…',
+    phoneAuthChangeNumber: 'Change number',
+    phoneAuthInvalidPhone: 'Enter a valid Kenyan phone number (e.g. +254 712 345 678).',
+    phoneAuthInvalidCode: 'Invalid code. Please check the SMS and try again.',
+    phoneAuthDisabled: 'Phone sign-in is not yet enabled on this project. Use Google sign-in for now.',
     authErrorFallback: 'Sign-in failed. Please check your connection and try again.',
 
     settingsTitle: 'Settings',
@@ -350,12 +422,44 @@ export const translations: Record<Language, Translations> = {
     fullNameLabel: 'Full name',
     phoneLabel: 'Phone number',
     stageLabel: 'Boda stage (optional)',
+    bikePlateLabel: 'Bike number plate',
+    bikePlatePlaceholder: 'e.g. KMCA 123A',
+    bikePlateError: 'Enter a valid bike number plate (e.g. KMCA 123A).',
+    bikeColorLabel: 'Bike color',
+    bikeColorSelectOption: 'Select bike color',
+    bikeColorCustomOption: 'Other color',
+    bikeColorCustomPlaceholder: 'Enter bike color',
+    bikeColorRequiredError: 'Select or enter your bike color.',
+    bikeModelLabel: 'Bike make/model (optional)',
+    bikeModelPlaceholder: 'e.g. Boxer BM 150, TVS HLX',
+    bikeColors: {
+      Black: 'Black',
+      Red: 'Red',
+      Blue: 'Blue',
+      White: 'White',
+      Silver: 'Silver',
+      Green: 'Green',
+      Yellow: 'Yellow',
+      Orange: 'Orange',
+      Maroon: 'Maroon',
+      Grey: 'Grey',
+    },
+    riderBikeLabel: 'Rider bike',
+    helperBikeLabel: 'Helper bike',
+    setupSafetyNotice: 'By continuing, your live GPS location, bike details, and phone number are shared with nearby rescuers only during active SOS alerts. In life-threatening emergencies, always call 112.',
     trustedContactLabel: 'Trusted contact phone (optional)',
-    trustedContactPlaceholder: '+254 700 000 000',
+    trustedContactPlaceholder: '+254 712 345 678',
     saveProfile: 'Save details',
     profileSaved: 'Details saved.',
     profileSaveError: 'Could not save details. Please try again.',
     signOut: 'Sign out',
+    deleteAccountButton: 'Delete account',
+    deleteAccountConfirmTitle: 'Delete your account?',
+    deleteAccountConfirmHint: 'This deletes your profile and bike registration from Boda Care. Past SOS records may stay for community safety auditing.',
+    deleteAccountCancel: 'Keep account',
+    deleteAccountConfirm: 'Delete permanently',
+    deleteAccountDeleting: 'Deleting…',
+    deleteAccountError: 'Could not delete account right now. Please sign in again and retry.',
 
     nearbyAlertsTitle: 'Nearby SOS alerts',
     noActiveAlerts: 'No nearby SOS alerts right now.',
@@ -366,7 +470,7 @@ export const translations: Record<Language, Translations> = {
     confirmArrival: 'Help has arrived',
     getDirections: 'Directions',
     alertCancelledNotice: 'This alert was closed.',
-    locationUnavailableError: 'Using last known Ruiru location because GPS is unavailable.',
+    locationUnavailableError: 'Using your last saved location because GPS is unavailable.',
 
     viewEmergencyHistory: 'Emergency history',
     historyTitle: 'Emergency history',
@@ -421,14 +525,14 @@ export const translations: Record<Language, Translations> = {
     notifyTrustedTitle: 'Alert trusted contact',
     sendTrustedSms: 'Send SMS',
     sendTrustedWhatsApp: 'WhatsApp',
-    trustedSosMessage: ({ name, stage, reason, pinUrl }) =>
-      `SOS ALERT from ${name}${stage ? ` (${stage})` : ''}${
+    trustedSosMessage: ({ name, stage, bike, reason, pinUrl }) =>
+      `SOS ALERT from ${name}${bike ? ` [${bike}]` : ''}${stage ? ` (${stage})` : ''}${
         reason ? ` - ${reason}` : ''
       }. I need urgent help. Location: ${pinUrl}`,
 
-    stageNoneOption: 'Select a Ruiru stage (optional)',
-    stageCustomOption: 'Other (enter custom stage)',
-    stageCustomPlaceholder: 'Enter your boda stage name',
+    stageNoneOption: 'Select a town stage (optional)',
+    stageCustomOption: 'Other (enter your stage)',
+    stageCustomPlaceholder: 'Enter your boda stage & town',
 
     helpersComingTitle: 'Helpers on the way',
     callHelper: 'Call',
@@ -461,13 +565,26 @@ export const translations: Record<Language, Translations> = {
     alertExpiredNotice: 'Alert automatically closed after 2 hours.',
     startedAgoLabel: (age: string) => `Sent ${age}`,
 
-    practiceDrillTitle: 'Practice',
-    practiceDrillHint: 'Try sending an SOS and handling a failed send without alerting anyone.',
-    startPracticeDrill: 'Start practice drill',
-    practiceDrillBanner: 'Practice only. No real alerts.',
-    exitPracticeDrill: 'Exit practice',
-    simulateHelperComing: 'Simulate helper coming',
-    simulateHelperArrived: 'Simulate help arrived',
+    chairmanApplyTitle: 'Apply to be Stage Chairman',
+    chairmanApplyHint: 'Enter your contact number and get 20 nominations from riders at your stage to become Stage Chairman.',
+    chairmanApplyButton: 'Apply as Stage Chairman',
+    chairmanApplyPhoneLabel: 'Chairman contact phone',
+    chairmanApplyStageRequired: 'Set your boda stage in My details above and save before applying or nominating.',
+    chairmanApplyPhoneError: 'Enter a valid phone number first.',
+    chairmanAppPendingTitle: 'Your application is active',
+    chairmanAppProgress: (count: number, required: number) => `${count} / ${required} nominations`,
+    chairmanAppReadyTitle: 'You reached 20 nominations!',
+    chairmanAppClaimButton: 'Activate Stage Chairman role',
+    chairmanAppWithdrawButton: 'Withdraw application',
+    chairmanCandidatesTitle: 'Candidates at your stage',
+    chairmanNominateButton: 'Nominate',
+    chairmanNominatedButton: 'Nominated',
+    chairmanNoCandidates: 'No chairman candidates at your stage yet.',
+    chairmanSelfBadge: 'Your application',
+    chairmanNeedStageHint: 'Choose and save your boda stage above to nominate or apply for Stage Chairman.',
+    chairmanApprovedBadge: 'Verified Stage Chairman',
+    chairmanActionError: 'Could not update chairman nomination. Please try again.',
+    chairmanClaimedNotice: 'Congratulations! You are now a verified Stage Chairman.',
 
     chairmanMetricsTitle: 'Stage pilot metrics',
     openChairmanMetrics: 'Stage pilot metrics',
@@ -478,7 +595,7 @@ export const translations: Record<Language, Translations> = {
     metricsEligibleNearby: 'Eligible helpers within 5 km',
     metricsRecentStageAlerts: 'Recent stage alerts',
     metricsNoAlertsYet: 'No alerts recorded for this stage yet.',
-    metricsAllStagesLabel: 'All Ruiru stages',
+    metricsAllStagesLabel: 'All stages',
 
     voiceNoteTitle: 'Voice description (optional)',
     recordVoiceNote: 'Record voice note',
@@ -519,6 +636,46 @@ export const translations: Record<Language, Translations> = {
     walkieMicDenied: 'Allow microphone permission to talk on the channel.',
     walkieNearbyListTitle: 'On channel within 5 km',
     walkieYouSpeaking: 'You are talking to everyone nearby',
+    walkieMutePeer: 'Mute',
+    walkieUnmutePeer: 'Unmute',
+    walkieMutedTag: 'Muted',
+
+    routeLoading: 'Finding road route…',
+    routeSummary: (km: string, min: number) => `${km} km by road · About ${min} min`,
+    routeUnavailable: 'Showing direct line. Open Directions for turn-by-turn navigation.',
+    routeYouToRider: 'Your location → Rider',
+    respondingHeading: 'You’re responding',
+    arrivedHeading: 'Arrival confirmed',
+    openInMaps: 'Open in Google Maps',
+    rescueRequestHeading: 'Nearby rescue request',
+    rescueTargetLabel: 'Rider needing help',
+    closestPathBadge: 'Closest path',
+    savedKmLabel: (km: string) => `${km} km shorter`,
+    nextTurnLabel: 'Next turn',
+    turnByTurnTitle: (count: number) => `Turn-by-turn (${count} steps)`,
+    hideStepsLabel: 'Hide steps',
+    recenterRouteLabel: 'Fit route',
+    routeArriveLabel: 'Arrive at rider location',
+    etaArrivalTimeLabel: (time: string) => `Arrive ~${time}`,
+    etaMinutesShort: (min: number) => `${min} min`,
+    etaLiveLabel: 'Live ETA',
+    etaCalculating: 'Calculating…',
+    checkpointsTitle: (count: number) => `Landmarks along route (${count})`,
+    checkpointFromYou: (km: string) => `~${km} km from you`,
+    checkpointLoading: 'Finding route landmarks…',
+    checkpointTypes: {
+      stage: 'Boda stage',
+      gas_station: 'Fuel station',
+      school: 'School',
+      hospital: 'Hospital',
+      supermarket: 'Supermarket',
+      bus_station: 'Bus stage',
+      bank: 'Bank',
+      church: 'Church',
+      mosque: 'Mosque',
+      pharmacy: 'Pharmacy',
+      landmark: 'Landmark',
+    },
   },
   sw: {
     sendEmergencyAlert: 'Omba msaada wa dharura',
@@ -532,8 +689,6 @@ export const translations: Record<Language, Translations> = {
     responseSending: "Tunatuma jibu lako…",
     responseFailed: "Jibu halijatumwa",
     responseDismissed: 'Jibu limehifadhiwa. Arifa hii imefichwa.',
-    practiceSimulateCall: 'Fanya mazoezi ya kupiga 112',
-    practiceCallComplete: 'Mazoezi yamekamilika. Simu haijapigwa.',
     hideAlertMap: "Ficha ramani",
     showAlertMap: "Onyesha ramani",
     setupLocationTitle: "Eneo lako wakati wa dharura",
@@ -550,11 +705,6 @@ export const translations: Record<Language, Translations> = {
     setupLaterInstall: "Sakinisha Boda Care",
     setupLaterNotifications: "Washa arifa za dharura",
     sosPinSelected: "Eneo ulilochagua",
-    practiceDemoLocation: "Eneo la mazoezi",
-    practiceOnly: "Mazoezi tu",
-    practiceFailedHint: "Ikiwa ni dharura na SOS haijatumwa, piga 112.",
-    practiceFinished: "Mazoezi yamekamilika. Eneo lako halijashirikiwa.",
-    practiceSimulateFailure: "Fanya mazoezi ya SOS isipotumwa",
     sosSharedPin: "Eneo la dharura limeshirikiwa",
     sosPinBadge: "ALAMA",
     responseSaved: { coming: 'Mhusika amejulishwa kuwa unakuja', withdraw: 'Umeondoa jibu lako', arrive: 'Imethibitishwa kuwa umefika' },
@@ -592,9 +742,20 @@ export const translations: Record<Language, Translations> = {
     trustedContactFailed: 'Ujumbe wa SMS kwa mtu wa karibu haukutumwa.',
 
     setupTitle: 'Boda Care Africa',
-    setupSubtitle: 'Ingia mara moja kuanzisha arifa ya SOS ya mguso mmoja Ruiru.',
+    setupSubtitle: 'Ingia mara moja kuanzisha arifa ya SOS ya mguso mmoja popote Kenya.',
     signInWithGoogle: 'Endelea na Google',
-    quickDemoLogin: 'Ingia haraka kwa majaribio',
+    signInWithPhone: 'Endelea na Nambari ya Simu',
+    authOrDivider: 'au',
+    phoneAuthTitle: 'Ingia kwa msimbo wa SMS',
+    phoneAuthSendCode: 'Tuma msimbo wa SMS',
+    phoneAuthSending: 'Inatuma msimbo…',
+    phoneAuthCodeLabel: 'Msimbo wa tarakimu 6',
+    phoneAuthVerify: 'Thibitisha na uingie',
+    phoneAuthVerifying: 'Inathibitisha…',
+    phoneAuthChangeNumber: 'Badilisha nambari',
+    phoneAuthInvalidPhone: 'Weka nambari sahihi ya simu ya Kenya (mf. +254 712 345 678).',
+    phoneAuthInvalidCode: 'Msimbo si sahihi. Kagua SMS na ujaribu tena.',
+    phoneAuthDisabled: 'Kuingia kwa simu bado hakujawashwa. Tumia Google kwa sasa.',
     authErrorFallback: 'Kuingia kumeshindwa. Kagua mtandao wako na ujaribu tena.',
 
     settingsTitle: 'Mipangilio',
@@ -611,12 +772,44 @@ export const translations: Record<Language, Translations> = {
     fullNameLabel: 'Jina kamili',
     phoneLabel: 'Nambari ya simu',
     stageLabel: 'Kituo cha boda (si lazima)',
+    bikePlateLabel: 'Nambari ya pikipiki (plate)',
+    bikePlatePlaceholder: 'mf. KMCA 123A',
+    bikePlateError: 'Weka nambari sahihi ya pikipiki (mf. KMCA 123A).',
+    bikeColorLabel: 'Rangi ya pikipiki',
+    bikeColorSelectOption: 'Chagua rangi ya pikipiki',
+    bikeColorCustomOption: 'Rangi nyingine',
+    bikeColorCustomPlaceholder: 'Andika rangi ya pikipiki',
+    bikeColorRequiredError: 'Chagua au andika rangi ya pikipiki yako.',
+    bikeModelLabel: 'Aina ya pikipiki (si lazima)',
+    bikeModelPlaceholder: 'mf. Boxer BM 150, TVS HLX',
+    bikeColors: {
+      Black: 'Nyeusi',
+      Red: 'Nyekundu',
+      Blue: 'Bluu',
+      White: 'Nyeupe',
+      Silver: 'Fedha',
+      Green: 'Kijani',
+      Yellow: 'Njano',
+      Orange: 'Machungwa',
+      Maroon: 'Zambarau iliyokoza',
+      Grey: 'Kijivu',
+    },
+    riderBikeLabel: 'Pikipiki ya dereva',
+    helperBikeLabel: 'Pikipiki ya msaidizi',
+    setupSafetyNotice: 'Kwa kuendelea, eneo lako la GPS, taarifa za pikipiki, na nambari ya simu zinashirikiwa na waokoaji walio karibu wakati wa dharura pekee. Kwa hatari kubwa ya maisha, piga 112.',
     trustedContactLabel: 'Simu ya mtu wa kuaminika (si lazima)',
-    trustedContactPlaceholder: '+254 700 000 000',
+    trustedContactPlaceholder: '+254 712 345 678',
     saveProfile: 'Hifadhi taarifa',
     profileSaved: 'Taarifa zimehifadhiwa.',
     profileSaveError: 'Imeshindwa kuhifadhi taarifa. Jaribu tena.',
     signOut: 'Ondoka',
+    deleteAccountButton: 'Futa akaunti',
+    deleteAccountConfirmTitle: 'Futa akaunti yako?',
+    deleteAccountConfirmHint: 'Hii itafuta wasifu wako na usajili wa pikipiki kwenye Boda Care.',
+    deleteAccountCancel: 'Baki na akaunti',
+    deleteAccountConfirm: 'Futa kabisa',
+    deleteAccountDeleting: 'Inafuta…',
+    deleteAccountError: 'Imeshindwa kufuta akaunti sasa. Ingia tena kisha ujaribu.',
 
     nearbyAlertsTitle: 'Arifa za SOS za karibu',
     noActiveAlerts: 'Kwa sasa hakuna arifa za dharura karibu nawe.',
@@ -627,7 +820,7 @@ export const translations: Record<Language, Translations> = {
     confirmArrival: 'Msaada umefika',
     getDirections: 'Maelekezo ya njia',
     alertCancelledNotice: 'Arifa hii imefungwa.',
-    locationUnavailableError: 'Tunatumia eneo la mwisho la Ruiru kwa sababu GPS haipatikani.',
+    locationUnavailableError: 'Tunatumia eneo lako la mwisho lililohifadhiwa kwa sababu GPS haipatikani.',
 
     viewEmergencyHistory: 'Historia ya dharura',
     historyTitle: 'Historia ya dharura',
@@ -682,14 +875,14 @@ export const translations: Record<Language, Translations> = {
     notifyTrustedTitle: 'Mjulishe mtu wa karibu',
     sendTrustedSms: 'Tuma SMS',
     sendTrustedWhatsApp: 'WhatsApp',
-    trustedSosMessage: ({ name, stage, reason, pinUrl }) =>
-      `ARIFA YA DHARURA (SOS) kutoka kwa ${name}${stage ? ` (${stage})` : ''}${
+    trustedSosMessage: ({ name, stage, bike, reason, pinUrl }) =>
+      `ARIFA YA DHARURA (SOS) kutoka kwa ${name}${bike ? ` [${bike}]` : ''}${stage ? ` (${stage})` : ''}${
         reason ? ` - ${reason}` : ''
       }. Nahitaji msaada wa haraka. Eneo langu: ${pinUrl}`,
 
-    stageNoneOption: 'Chagua kituo cha Ruiru (si lazima)',
-    stageCustomOption: 'Nyingine (andika jina la kituo)',
-    stageCustomPlaceholder: 'Andika jina la kituo chako',
+    stageNoneOption: 'Chagua kituo cha mji (si lazima)',
+    stageCustomOption: 'Nyingine (andika kituo chako)',
+    stageCustomPlaceholder: 'Andika jina la kituo na mji wako',
 
     helpersComingTitle: 'Wasaidizi walioko njiani',
     callHelper: 'Piga simu',
@@ -722,13 +915,26 @@ export const translations: Record<Language, Translations> = {
     alertExpiredNotice: 'Arifa imefungwa kiotomatiki baada ya saa 2.',
     startedAgoLabel: (age: string) => `Ilitumwa ${age}`,
 
-    practiceDrillTitle: 'Mazoezi ya dharura',
-    practiceDrillHint: 'Jifunze kutuma SOS na la kufanya isipofanikiwa, bila kutuma arifa ya kweli.',
-    startPracticeDrill: 'Anza zoezi la SOS',
-    practiceDrillBanner: 'Mazoezi tu. Hakuna arifa ya kweli.',
-    exitPracticeDrill: 'Ondoka kwenye zoezi',
-    simulateHelperComing: 'Igiza msaidizi anakuja',
-    simulateHelperArrived: 'Igiza msaada umefika',
+    chairmanApplyTitle: 'Omba kuwa Mwenyekiti wa Kituo',
+    chairmanApplyHint: 'Weka nambari yako ya simu na upate kura 20 kutoka kwa madereva wa kituo chako ili uwe Mwenyekiti.',
+    chairmanApplyButton: 'Omba Uwenyekiti wa Kituo',
+    chairmanApplyPhoneLabel: 'Simu ya mawasiliano ya mwenyekiti',
+    chairmanApplyStageRequired: 'Weka na uhifadhi kituo chako cha boda hapo juu kabla ya kuomba au kupiga kura.',
+    chairmanApplyPhoneError: 'Weka nambari sahihi ya simu kwanza.',
+    chairmanAppPendingTitle: 'Maombi yako yako hewani',
+    chairmanAppProgress: (count: number, required: number) => `Kura ${count} / ${required}`,
+    chairmanAppReadyTitle: 'Umefikia kura 20!',
+    chairmanAppClaimButton: 'Washa nafasi ya Mwenyekiti',
+    chairmanAppWithdrawButton: 'Ondoa maombi',
+    chairmanCandidatesTitle: 'Wagombea wa kituo chako',
+    chairmanNominateButton: 'Pendekeza',
+    chairmanNominatedButton: 'Umependekeza',
+    chairmanNoCandidates: 'Hakuna wagombea wa uwenyekiti kwenye kituo chako bado.',
+    chairmanSelfBadge: 'Maombi yako',
+    chairmanNeedStageHint: 'Chagua na uhifadhi kituo chako cha boda hapo juu ili kuomba au kupendekeza mwenyekiti.',
+    chairmanApprovedBadge: 'Mwenyekiti Aliyethibitishwa',
+    chairmanActionError: 'Imeshindwa kusasisha pendekezo la mwenyekiti. Jaribu tena.',
+    chairmanClaimedNotice: 'Hongera! Sasa wewe ni Mwenyekiti wa Kituo aliyethibitishwa.',
 
     chairmanMetricsTitle: 'Takwimu za kituo',
     openChairmanMetrics: 'Takwimu za majaribio ya kituo',
@@ -739,7 +945,7 @@ export const translations: Record<Language, Translations> = {
     metricsEligibleNearby: 'Wasaidizi hai ndani ya km 5',
     metricsRecentStageAlerts: 'Arifa za karibuni za kituo',
     metricsNoAlertsYet: 'Hakuna arifa zilizorekodiwa kwa kituo hiki bado.',
-    metricsAllStagesLabel: 'Vituo vyote vya Ruiru',
+    metricsAllStagesLabel: 'Vituo vyote',
 
     voiceNoteTitle: 'Maelezo ya sauti (si lazima)',
     recordVoiceNote: 'Rekodi sauti',
@@ -780,5 +986,45 @@ export const translations: Record<Language, Translations> = {
     walkieMicDenied: 'Ruhusu maikrofoni ili uweze kuzungumza kwenye chaneli.',
     walkieNearbyListTitle: 'Walio hewani ndani ya km 5',
     walkieYouSpeaking: 'Unazungumza na wote walio karibu',
+    walkieMutePeer: 'Nyamazisha',
+    walkieUnmutePeer: 'Washa sauti',
+    walkieMutedTag: 'Amenyamazishwa',
+
+    routeLoading: 'Inatafuta njia ya barabara…',
+    routeSummary: (km: string, min: number) => `Kilomita ${km} kwa barabara · Takriban dakika ${min}`,
+    routeUnavailable: 'Mstari wa moja kwa moja unaonyeshwa. Fungua Maelekezo kwa mwongozo wa njia.',
+    routeYouToRider: 'Eneo lako → Dereva',
+    respondingHeading: 'Unakwenda kusaidia',
+    arrivedHeading: 'Imethibitishwa kuwa umefika',
+    openInMaps: 'Fungua Google Maps',
+    rescueRequestHeading: 'Ombi la uokoaji karibu',
+    rescueTargetLabel: 'Dereva anayehitaji msaada',
+    closestPathBadge: 'Njia fupi zaidi',
+    savedKmLabel: (km: string) => `fupi kwa km ${km}`,
+    nextTurnLabel: 'Mgeuko unaofuata',
+    turnByTurnTitle: (count: number) => `Hatua za njia (${count})`,
+    hideStepsLabel: 'Ficha hatua',
+    recenterRouteLabel: 'Onyesha njia yote',
+    routeArriveLabel: 'Fika alipo dereva',
+    etaArrivalTimeLabel: (time: string) => `Kufika ~${time}`,
+    etaMinutesShort: (min: number) => `dak ${min}`,
+    etaLiveLabel: 'Muda halisi',
+    etaCalculating: 'Inakokotoa…',
+    checkpointsTitle: (count: number) => `Alama za njia (${count})`,
+    checkpointFromYou: (km: string) => `Takriban km ${km} kutoka hapa`,
+    checkpointLoading: 'Inatafuta alama za njia…',
+    checkpointTypes: {
+      stage: 'Kituo cha boda',
+      gas_station: 'Kituo cha mafuta',
+      school: 'Shule',
+      hospital: 'Hospitali',
+      supermarket: 'Duka kubwa',
+      bus_station: 'Kituo cha basi',
+      bank: 'Benki',
+      church: 'Kanisa',
+      mosque: 'Msikiti',
+      pharmacy: 'Duka la dawa',
+      landmark: 'Alama ya njia',
+    },
   },
 };

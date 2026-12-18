@@ -6,8 +6,11 @@
         "id": { "type": "string", "maxLength": 128 },
         "phone": { "type": "string", "maxLength": 32, "pattern": "^\\+?[0-9\\s\\-\\(\\)]+$" },
         "name": { "type": "string", "maxLength": 100 },
-        "role": { "type": "string", "enum": ["rider", "responder", "chairman", "admin"] },
+        "role": { "type": "string", "enum": ["rider", "responder", "chairman"] },
         "stage": { "type": "string", "maxLength": 100 },
+        "bikePlate": { "type": "string", "maxLength": 20 },
+        "bikeColor": { "type": "string", "maxLength": 32 },
+        "bikeModel": { "type": "string", "maxLength": 60 },
         "lat": { "type": "number" },
         "lng": { "type": "number" },
         "availableForHelp": { "type": "boolean" },
@@ -25,6 +28,9 @@
         "riderId": { "type": "string", "maxLength": 128 },
         "riderName": { "type": "string", "maxLength": 100 },
         "riderPhone": { "type": "string", "maxLength": 32 },
+        "riderBikePlate": { "type": "string", "maxLength": 20 },
+        "riderBikeColor": { "type": "string", "maxLength": 32 },
+        "riderBikeModel": { "type": "string", "maxLength": 60 },
         "stage": { "type": "string", "maxLength": 100 },
         "reason": { "type": "string", "enum": ["accident", "security", "medical", "breakdown"] },
         "lat": { "type": "number" },
@@ -40,7 +46,7 @@
         "createdAt": { "type": "string" },
         "updatedAt": { "type": "string" }
       },
-      "required": ["id", "riderId", "status", "lat", "lng", "createdAt"]
+      "required": ["riderId", "status", "lat", "lng", "createdAt", "respondersComingCount", "locationSharingActive"]
     },
     "Response": {
       "type": "object",
@@ -50,30 +56,63 @@
         "responderId": { "type": "string", "maxLength": 128 },
         "responderName": { "type": "string", "maxLength": 100 },
         "responderPhone": { "type": "string", "maxLength": 32 },
+        "responderBikePlate": { "type": "string", "maxLength": 20 },
+        "responderBikeColor": { "type": "string", "maxLength": 32 },
+        "responderBikeModel": { "type": "string", "maxLength": 60 },
         "distanceKm": { "type": "number" },
         "status": { "type": "string", "enum": ["coming", "cant_help"] },
         "createdAt": { "type": "string" }
       },
-      "required": ["id", "incidentId", "responderId", "status", "createdAt"]
+      "required": ["incidentId", "responderId", "status", "createdAt"]
+    },
+    "ChairmanApplication": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "applicantId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 32, "pattern": "^\\+?[0-9\\s\\-\\(\\)]+$" },
+        "stage": { "type": "string", "maxLength": 100 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "nominationCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending", "approved"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["applicantId", "name", "phone", "stage", "nominationCount", "status", "createdAt"]
+    },
+    "ChairmanNomination": {
+      "type": "object",
+      "properties": {
+        "applicantId": { "type": "string", "maxLength": 128 },
+        "voterId": { "type": "string", "maxLength": 128 },
+        "stage": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["applicantId", "voterId", "stage", "createdAt"]
     }
   },
   "firestore": {
-    "paths": {
-      "/users/{userId}": {
-        "schema": "User",
-        "read": "request.auth != null",
-        "write": "request.auth != null && request.auth.uid == userId"
-      },
-      "/incidents/{incidentId}": {
-        "schema": "Incident",
-        "read": "request.auth != null",
-        "write": "request.auth != null"
-      },
-      "/incidents/{incidentId}/responses/{responseId}": {
-        "schema": "Response",
-        "read": "request.auth != null",
-        "write": "request.auth != null"
-      }
+    "/users/{userId}": {
+      "schema": { "$ref": "User" },
+      "description": "Registered rider profiles including bike plate, color, model, stage, and help availability."
+    },
+    "/incidents/{incidentId}": {
+      "schema": { "$ref": "Incident" },
+      "description": "Live and historical SOS emergency alerts with attached rider bike details and location."
+    },
+    "/incidents/{incidentId}/responses/{responseId}": {
+      "schema": { "$ref": "Response" },
+      "description": "Responder commitments attached to an incident including responder bike details."
+    },
+    "/chairmanApplications/{applicantId}": {
+      "schema": { "$ref": "ChairmanApplication" },
+      "description": "Stage chairman candidacies requiring 20 unique nominations from riders at the same stage."
+    },
+    "/chairmanApplications/{applicantId}/nominations/{voterId}": {
+      "schema": { "$ref": "ChairmanNomination" },
+      "description": "Individual nomination votes cast by riders belonging to the candidate's stage."
     }
   }
 }

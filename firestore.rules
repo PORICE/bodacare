@@ -35,6 +35,10 @@ service cloud.firestore {
       return val is number && val >= -180 && val <= 180;
     }
 
+    function isValidPhone(val) {
+      return isValidStr(val, 6, 32) && val.matches('^\\+?[0-9\\s\\-\\(\\)]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -43,14 +47,29 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid));
+    }
+
     function isChairman() {
       return isSignedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'chairman';
+        && userDoc(request.auth.uid).data.role == 'chairman';
     }
 
     function parentIncident(incidentId) {
       return get(/databases/$(database)/documents/incidents/$(incidentId));
+    }
+
+    function parentApplication(applicantId) {
+      return get(/databases/$(database)/documents/chairmanApplications/$(applicantId));
+    }
+
+    function hasValidChairmanApproval(userId) {
+      return exists(/databases/$(database)/documents/chairmanApplications/$(userId))
+        && get(/databases/$(database)/documents/chairmanApplications/$(userId)).data.applicantId == userId
+        && get(/databases/$(database)/documents/chairmanApplications/$(userId)).data.nominationCount >= 20
+        && get(/databases/$(database)/documents/chairmanApplications/$(userId)).data.status == 'approved';
     }
 
     // 3. Entity Validation Blueprints
@@ -58,16 +77,19 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'name', 'phone', 'role'])
         && data.keys().hasOnly([
           'id', 'name', 'phone', 'stage', 'role', 'lat', 'lng',
+          'bikePlate', 'bikeColor', 'bikeModel',
           'availableForHelp', 'trustedContactPhone', 'accuracy',
           'setupCompleted', 'updatedAt'
         ])
         && data.id == userId
         && userId == request.auth.uid
         && isValidStr(data.name, 1, 100)
-        && isValidStr(data.phone, 1, 32)
-        && data.phone.matches('^\\+?[0-9\\s\\-\\(\\)]+$')
+        && isValidPhone(data.phone)
         && data.role in ['rider', 'responder', 'chairman']
         && (!('stage' in data) || isValidStr(data.stage, 0, 100))
+        && (!('bikePlate' in data) || isValidStr(data.bikePlate, 0, 20))
+        && (!('bikeColor' in data) || isValidStr(data.bikeColor, 0, 32))
+        && (!('bikeModel' in data) || isValidStr(data.bikeModel, 0, 60))
         && (!('lat' in data) || isValidLat(data.lat))
         && (!('lng' in data) || isValidLng(data.lng))
         && (!('availableForHelp' in data) || data.availableForHelp is bool)
@@ -83,7 +105,9 @@ service cloud.firestore {
           'respondersComingCount', 'locationSharingActive'
         ])
         && data.keys().hasOnly([
-          'id', 'riderId', 'riderName', 'riderPhone', 'stage', 'reason',
+          'id', 'riderId', 'riderName', 'riderPhone',
+          'riderBikePlate', 'riderBikeColor', 'riderBikeModel',
+          'stage', 'reason',
           'lat', 'lng', 'status', 'locationSharingActive',
           'respondersComingCount', 'trustedContactPhone',
           'trustedContactSmsStatus', 'autoExpired',
@@ -102,6 +126,9 @@ service cloud.firestore {
         && isValidTimestampStr(data.createdAt)
         && (!('riderName' in data) || isValidStr(data.riderName, 0, 100))
         && (!('riderPhone' in data) || isValidStr(data.riderPhone, 0, 32))
+        && (!('riderBikePlate' in data) || isValidStr(data.riderBikePlate, 0, 20))
+        && (!('riderBikeColor' in data) || isValidStr(data.riderBikeColor, 0, 32))
+        && (!('riderBikeModel' in data) || isValidStr(data.riderBikeModel, 0, 60))
         && (!('stage' in data) || isValidStr(data.stage, 0, 100))
         && (!('reason' in data) || data.reason == null || data.reason in ['accident', 'security', 'medical', 'breakdown'])
         && (!('trustedContactPhone' in data) || isValidStr(data.trustedContactPhone, 0, 32))
@@ -123,8 +150,9 @@ service cloud.firestore {
     function isValidResponse(data, incidentId, responseId) {
       return data.keys().hasAll(['incidentId', 'responderId', 'status', 'createdAt'])
         && data.keys().hasOnly([
-          'id', 'incidentId', 'responderId', 'responderName',
-          'responderPhone', 'distanceKm', 'status', 'createdAt'
+          'id', 'incidentId', 'responderId', 'responderName', 'responderPhone',
+          'responderBikePlate', 'responderBikeColor', 'responderBikeModel',
+          'distanceKm', 'status', 'createdAt'
         ])
         && (!('id' in data) || data.id == responseId)
         && data.incidentId == incidentId
@@ -134,7 +162,48 @@ service cloud.firestore {
         && isValidTimestampStr(data.createdAt)
         && (!('responderName' in data) || isValidStr(data.responderName, 0, 100))
         && (!('responderPhone' in data) || isValidStr(data.responderPhone, 0, 32))
+        && (!('responderBikePlate' in data) || isValidStr(data.responderBikePlate, 0, 20))
+        && (!('responderBikeColor' in data) || isValidStr(data.responderBikeColor, 0, 32))
+        && (!('responderBikeModel' in data) || isValidStr(data.responderBikeModel, 0, 60))
         && (!('distanceKm' in data) || (data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 20000));
+    }
+
+    function isValidChairmanApplication(data, applicantId) {
+      return data.keys().hasAll([
+          'applicantId', 'name', 'phone', 'stage',
+          'nominationCount', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'applicantId', 'name', 'phone', 'stage',
+          'lat', 'lng', 'nominationCount', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && (!('id' in data) || data.id == applicantId)
+        && isValidId(applicantId)
+        && data.applicantId == applicantId
+        && isValidStr(data.name, 1, 100)
+        && isValidPhone(data.phone)
+        && isValidStr(data.stage, 2, 100)
+        && (!('lat' in data) || isValidLat(data.lat))
+        && (!('lng' in data) || isValidLng(data.lng))
+        && data.nominationCount is int
+        && data.nominationCount >= 0
+        && data.nominationCount <= 10000
+        && data.status in ['pending', 'approved']
+        && isValidTimestampStr(data.createdAt)
+        && (!('updatedAt' in data) || isValidTimestampStr(data.updatedAt));
+    }
+
+    function isValidChairmanNomination(data, applicantId, voterId) {
+      return data.keys().hasAll(['applicantId', 'voterId', 'stage', 'createdAt'])
+        && data.keys().hasOnly(['applicantId', 'voterId', 'stage', 'createdAt'])
+        && isValidId(applicantId)
+        && isValidId(voterId)
+        && data.applicantId == applicantId
+        && data.voterId == voterId
+        && voterId == request.auth.uid
+        && isValidStr(data.stage, 2, 100)
+        && isValidTimestampStr(data.createdAt);
     }
 
     // 4. Collection Rules
@@ -151,11 +220,14 @@ service cloud.firestore {
         existing().availableForHelp == true
       );
 
+      // New users can never self-assign chairman role
       allow create: if isSignedIn()
         && isValidId(userId)
         && isOwner(userId)
-        && isValidUser(incoming(), userId);
+        && isValidUser(incoming(), userId)
+        && incoming().role == 'rider';
 
+      // Users can update profile fields; promoting to chairman requires an approved 20-nomination application
       allow update: if isSignedIn()
         && isValidId(userId)
         && isOwner(userId)
@@ -163,11 +235,17 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'name', 'phone', 'stage', 'trustedContactPhone',
+          'bikePlate', 'bikeColor', 'bikeModel',
           'availableForHelp', 'role', 'setupCompleted',
           'lat', 'lng', 'accuracy', 'updatedAt'
-        ]);
+        ])
+        && (
+          incoming().role == existing().role ||
+          (incoming().role == 'chairman' && hasValidChairmanApproval(userId)) ||
+          incoming().role == 'rider'
+        );
 
-      allow delete: if false;
+      allow delete: if isSignedIn() && isValidId(userId) && isOwner(userId);
     }
 
     match /incidents/{incidentId} {
@@ -212,17 +290,32 @@ service cloud.firestore {
               ])
             )
           )) ||
-          // Tier 2: Responder counter or arrival confirmation
+          // Tier 2: Responder counter update synced atomically with own response doc
           (
-            (incoming().respondersComingCount == existing().respondersComingCount + 1 ||
-             incoming().respondersComingCount == existing().respondersComingCount - 1) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['respondersComingCount', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['respondersComingCount', 'updatedAt']) &&
+            (
+              (
+                incoming().respondersComingCount == existing().respondersComingCount + 1 &&
+                existsAfter(/databases/$(database)/documents/incidents/$(incidentId)/responses/$(request.auth.uid)) &&
+                getAfter(/databases/$(database)/documents/incidents/$(incidentId)/responses/$(request.auth.uid)).data.status == 'coming'
+              ) ||
+              (
+                incoming().respondersComingCount == existing().respondersComingCount - 1 &&
+                (
+                  !existsAfter(/databases/$(database)/documents/incidents/$(incidentId)/responses/$(request.auth.uid)) ||
+                  getAfter(/databases/$(database)/documents/incidents/$(incidentId)/responses/$(request.auth.uid)).data.status != 'coming'
+                )
+              )
+            )
           ) ||
+          // Tier 2: Only a responder who marked themselves as coming can mark arrival
           (
             existing().status == 'active' &&
             incoming().status == 'arrived' &&
             incoming().locationSharingActive == true &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'locationSharingActive', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'locationSharingActive', 'updatedAt']) &&
+            exists(/databases/$(database)/documents/incidents/$(incidentId)/responses/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/incidents/$(incidentId)/responses/$(request.auth.uid)).data.status == 'coming'
           )
         );
 
@@ -260,7 +353,9 @@ service cloud.firestore {
           && incoming().incidentId == existing().incidentId
           && incoming().responderId == existing().responderId
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'responderName', 'responderPhone', 'distanceKm', 'status', 'createdAt'
+            'responderName', 'responderPhone',
+            'responderBikePlate', 'responderBikeColor', 'responderBikeModel',
+            'distanceKm', 'status', 'createdAt'
           ])
           && exists(/databases/$(database)/documents/incidents/$(incidentId))
           && parentIncident(incidentId).data.status in ['active', 'arrived'];
@@ -274,7 +369,99 @@ service cloud.firestore {
       }
     }
 
-    // 5. Read-only connectivity probe document
+    // 5. Stage Chairman 20-Nomination Election System
+    match /chairmanApplications/{applicantId} {
+      allow get: if isSignedIn() && isValidId(applicantId);
+      allow list: if isSignedIn() && existing().stage is string;
+
+      // Applicant creates their own pending application starting at 0 nominations
+      allow create: if isSignedIn()
+        && isValidId(applicantId)
+        && applicantId == request.auth.uid
+        && isValidChairmanApplication(incoming(), applicantId)
+        && incoming().nominationCount == 0
+        && incoming().status == 'pending';
+
+      allow update: if isSignedIn()
+        && isValidId(applicantId)
+        && isValidChairmanApplication(incoming(), applicantId)
+        && incoming().applicantId == existing().applicantId
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Tier 1: Applicant can update contact phone/name/coords while pending, or mark approved once >= 20 nominations
+          (applicantId == request.auth.uid && (
+            (
+              existing().status == 'pending' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'lat', 'lng', 'updatedAt'])
+            ) ||
+            (
+              existing().nominationCount >= 20 &&
+              incoming().status == 'approved' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          )) ||
+          // Tier 2: Fellow rider from the SAME stage casting or withdrawing a nomination atomically
+          (
+            applicantId != request.auth.uid &&
+            existing().status == 'pending' &&
+            exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+            userDoc(request.auth.uid).data.stage == existing().stage &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['nominationCount', 'updatedAt']) &&
+            (
+              (
+                incoming().nominationCount == existing().nominationCount + 1 &&
+                !exists(/databases/$(database)/documents/chairmanApplications/$(applicantId)/nominations/$(request.auth.uid)) &&
+                existsAfter(/databases/$(database)/documents/chairmanApplications/$(applicantId)/nominations/$(request.auth.uid))
+              ) ||
+              (
+                incoming().nominationCount == existing().nominationCount - 1 &&
+                exists(/databases/$(database)/documents/chairmanApplications/$(applicantId)/nominations/$(request.auth.uid)) &&
+                !existsAfter(/databases/$(database)/documents/chairmanApplications/$(applicantId)/nominations/$(request.auth.uid))
+              )
+            )
+          )
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(applicantId)
+        && applicantId == request.auth.uid
+        && existing().status == 'pending';
+
+      match /nominations/{voterId} {
+        allow get: if isSignedIn()
+          && isValidId(applicantId)
+          && isValidId(voterId)
+          && (voterId == request.auth.uid || applicantId == request.auth.uid);
+
+        allow list: if isSignedIn()
+          && isValidId(applicantId)
+          && (existing().voterId == request.auth.uid || applicantId == request.auth.uid);
+
+        // One nomination per voter from the same stage; cannot nominate yourself
+        allow create: if isSignedIn()
+          && isValidId(applicantId)
+          && isValidId(voterId)
+          && voterId == request.auth.uid
+          && voterId != applicantId
+          && isValidChairmanNomination(incoming(), applicantId, voterId)
+          && exists(/databases/$(database)/documents/chairmanApplications/$(applicantId))
+          && parentApplication(applicantId).data.status == 'pending'
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && userDoc(request.auth.uid).data.stage == parentApplication(applicantId).data.stage
+          && incoming().stage == parentApplication(applicantId).data.stage;
+
+        allow update: if false;
+
+        allow delete: if isSignedIn()
+          && isValidId(applicantId)
+          && isValidId(voterId)
+          && voterId == request.auth.uid
+          && exists(/databases/$(database)/documents/chairmanApplications/$(applicantId))
+          && parentApplication(applicantId).data.status == 'pending';
+      }
+    }
+
+    // 6. Read-only connectivity probe document
     match /test/connection {
       allow get: if true;
       allow list, write: if false;

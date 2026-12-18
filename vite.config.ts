@@ -17,7 +17,7 @@ export default defineConfig(() => {
           id: '/',
           name: 'Boda Care Africa',
           short_name: 'Boda Care',
-          description: 'One-tap SOS alerts for boda boda riders in Ruiru, Kenya.',
+          description: 'One-tap SOS alerts for boda boda riders across Kenya.',
           theme_color: '#D71920',
           background_color: '#ffffff',
           display: 'standalone',
@@ -48,9 +48,11 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         },
+        // Keep the dev SW disabled because HMR WebSockets are disabled in this preview environment
+        // and vite-plugin-pwa's registerDevSW() calls import.meta.hot.send() on load.
+        // Production builds still emit the full manifest and auto-updating service worker.
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
