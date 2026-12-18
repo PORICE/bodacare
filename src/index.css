@@ -1,48 +1,58 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("/fonts/atkinson-hyperlegible-next.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@theme {
+  --color-boda-canvas: #ffffff;
+  --color-boda-dark: #14181b;
+  --color-boda-surface: #f4f6f7;
+  --color-boda-surface-dark: #1d2227;
+  --color-boda-ink: #15172b;
+  --color-boda-ink-light: #f4f5f7;
+  --color-boda-muted: #53626a;
+  --color-boda-muted-light: #aab4bf;
+  --color-boda-sos: #d71920;
+  --color-boda-success: #16843b;
+}
+
 @layer base {
   html {
-    font-family: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, -apple-system, sans-serif;
-    -webkit-tap-highlight-color: transparent;
+    font-family: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+    -webkit-tap-highlight-color: #dce3e7;
   }
 
   body {
-    background-color: #ffffff;
-    color: #15172b;
+    background: var(--color-boda-canvas);
+    color: var(--color-boda-ink);
     margin: 0;
   }
 
   html.dark body {
-    background-color: #14181b;
-    color: #f4f5f7;
+    background: var(--color-boda-dark);
+    color: var(--color-boda-ink-light);
+    color-scheme: dark;
   }
-}
 
-@keyframes sos-ring-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
   }
-  50% {
-    transform: scale(1.055);
-    opacity: 0.72;
+
+  button:disabled {
+    opacity: 0.55;
   }
-}
-
-.animate-sos-pulse {
-  animation: sos-ring-pulse 2.2s ease-in-out infinite;
-}
-
-.animate-sos-pulse-delayed {
-  animation: sos-ring-pulse 2.2s ease-in-out 0.35s infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-sos-pulse,
-  .animate-sos-pulse-delayed {
-    animation: none;
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
-

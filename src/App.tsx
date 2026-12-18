@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, ChevronRight, MessageSquare, Mic, Phone, Radio, Square, WifiOff } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, ChevronRight, MessageSquare, Mic, Phone, Square, WifiOff } from 'lucide-react';
 import {
   User as FirebaseUser,
   onAuthStateChanged,
@@ -14,14 +14,14 @@ import {
 } from 'firebase/auth';
 import {
   collection,
-  deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
-  increment,
   limit,
   onSnapshot,
   query,
+  runTransaction,
   setDoc,
   updateDoc,
   where,
@@ -30,7 +30,7 @@ import { auth, db, googleProvider, testConnection } from './firebase';
 import { Language, SosReason, translations } from './translations';
 import {
   RUIRU_DEFAULT_COORDS,
-  RUIRU_STAGE_PRESETS,
+  MAX_LOCATION_AGE_MS,
   StageChairmanContact,
   calculateDistanceKm,
   findLocalStageChairman,
@@ -58,6 +58,8 @@ import { PracticeDrillView } from './components/PracticeDrillView';
 import { ChairmanMetricsView } from './components/ChairmanMetricsView';
 import { VoiceNotePlayer } from './components/VoiceNotePlayer';
 import { WalkieTalkieView } from './components/WalkieTalkieView';
+import { SosLocationPicker } from './components/SosLocationPicker';
+import { HelperEta } from './components/HelperEta';
 import {
   RecordedVoiceNote,
   useVoiceRecorder,
@@ -114,6 +116,11 @@ export default function App() {
 
   // Navigation Mode
   const [viewMode, setViewMode] = useState<ViewMode>('sos');
+  const [alertsReturnTo, setAlertsReturnTo] = useState<'sos' | 'settings'>('sos');
+  const openAlerts = (from: 'sos' | 'settings') => {
+    setAlertsReturnTo(from);
+    setViewMode('alerts');
+  };
 
   // Rider Profile Form State
   const [nameInput, setNameInput] = useState('');
@@ -142,8 +149,9 @@ export default function App() {
   const [activeIncident, setActiveIncident] = useState<IncidentItem | null>(null);
   const [responses, setResponses] = useState<any[]>([]);
   const [sendStatus, setSendStatus] = useState<
-    'idle' | 'sending' | 'sent' | 'failed' | 'ended'
+    'idle' | 'sending' | 'needs_location' | 'sent' | 'failed' | 'unconfirmed' | 'ended'
   >('idle');
+  const [showPinPicker, setShowPinPicker] = useState(false);
   const [trustedSmsState, setTrustedSmsState] = useState<'none' | 'sent' | 'failed'>(
     'none'
   );
@@ -193,36 +201,25 @@ export default function App() {
   const [autoExpiredNotice, setAutoExpiredNotice] = useState(false);
   const autoExpiringIdsRef = useRef<Set<string>>(new Set());
 
-  // Quick SOS Voice Note State
-  const [pendingVoiceNote, setPendingVoiceNote] =
-    useState<RecordedVoiceNote | null>(null);
-  const pendingVoiceNoteRef = useRef<RecordedVoiceNote | null>(null);
-
   const handleVoiceNoteRecorded = (note: RecordedVoiceNote) => {
     const targetId = activeIncidentIdRef.current;
-    if (targetId) {
-      pendingVoiceNoteRef.current = null;
-      setPendingVoiceNote(null);
-      setActiveIncident((prev) =>
-        prev && prev.id === targetId
-          ? {
-              ...prev,
-              voiceNoteDataUrl: note.dataUrl,
-              voiceNoteDurationSec: note.durationSec,
-            }
-          : prev
-      );
-      updateDoc(doc(db, 'incidents', targetId), {
-        voiceNoteDataUrl: note.dataUrl,
-        voiceNoteDurationSec: note.durationSec,
-        updatedAt: new Date().toISOString(),
-      }).catch((err) => {
-        console.error('Voice note save error:', err);
-      });
-    } else {
-      pendingVoiceNoteRef.current = note;
-      setPendingVoiceNote(note);
-    }
+    if (!targetId) return;
+    setActiveIncident((prev) =>
+      prev && prev.id === targetId
+        ? {
+            ...prev,
+            voiceNoteDataUrl: note.dataUrl,
+            voiceNoteDurationSec: note.durationSec,
+          }
+        : prev
+    );
+    updateDoc(doc(db, 'incidents', targetId), {
+      voiceNoteDataUrl: note.dataUrl,
+      voiceNoteDurationSec: note.durationSec,
+      updatedAt: new Date().toISOString(),
+    }).catch((err) => {
+      console.error('Voice note save error:', err);
+    });
   };
 
   const {
@@ -244,6 +241,11 @@ export default function App() {
     lng: coords.lng,
     isOnline,
   });
+
+  const { isTransmitting, stopTransmitting } = walkie;
+  useEffect(() => {
+    if (viewMode !== 'walkie' && isTransmitting) stopTransmitting();
+  }, [viewMode, isTransmitting, stopTransmitting]);
 
   // Google Maps Demo Key Quota Banner State
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
@@ -313,8 +315,6 @@ export default function App() {
         setIsChairman(false);
         cancelVoiceRecording();
         walkie.disableWalkie();
-        pendingVoiceNoteRef.current = null;
-        setPendingVoiceNote(null);
         seenIncomingIdsRef.current.clear();
         initialIncidentsLoadedRef.current = false;
         setSendStatus('idle');
@@ -357,44 +357,50 @@ export default function App() {
     loadRegisteredChairmen();
   }, [authUser?.uid, activeIncident?.id]);
 
-  // Refresh location on mount and stream live GPS updates while available or during active SOS
-  useEffect(() => {
-    if (!authUser) return;
+  const locationUserId = authUser?.uid;
+  const requestRiderLocation = useCallback(async () => {
     if (!navigator.geolocation) {
       setGpsStatus('unavailable');
-      return;
+      return false;
     }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const nextCoords = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        };
-        setCoords(nextCoords);
-        setGpsStatus('live');
-        if (isLocationEligible(new Date().toISOString(), pos.coords.accuracy)) {
-          updateDoc(doc(db, 'users', authUser.uid), {
-            lat: nextCoords.lat,
-            lng: nextCoords.lng,
-            accuracy: pos.coords.accuracy,
-            updatedAt: new Date().toISOString(),
-          }).catch(() => {});
-        }
-      },
-      () => {
+    try {
+      const position = await new Promise<GeolocationPosition>((resolve, reject) =>
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true, timeout: 4500, maximumAge: 60000,
+        })
+      );
+      const capturedAt = new Date(position.timestamp).toISOString();
+      if (!isLocationEligible(capturedAt, position.coords.accuracy)) {
         setGpsStatus('unavailable');
-        const fallback = resolveStageFallbackCoords(
-          stageInput || userProfile?.stage
-        );
-        setCoords({ lat: fallback.lat, lng: fallback.lng });
-      },
-      { enableHighAccuracy: false, timeout: 4500, maximumAge: 60000 }
-    );
-  }, [authUser?.uid]);
+        return false;
+      }
+      const point = { lat: position.coords.latitude, lng: position.coords.longitude };
+      setCoords(point);
+      setGpsStatus('live');
+      if (locationUserId) {
+        updateDoc(doc(db, 'users', locationUserId), {
+          ...point, accuracy: position.coords.accuracy, updatedAt: capturedAt,
+        }).catch(() => {});
+      }
+      return true;
+    } catch {
+      setGpsStatus('unavailable');
+      return false;
+    }
+  }, [locationUserId]);
+
+  // Refresh quietly on startup only when the device has already granted access.
+  useEffect(() => {
+    if (!locationUserId) return;
+    let cancelled = false;
+    navigator.permissions?.query({ name: 'geolocation' }).then((permission) => {
+      if (!cancelled && permission.state === 'granted') void requestRiderLocation();
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [locationUserId, requestRiderLocation]);
 
   const shouldStreamGps =
-    Boolean(authUser) &&
+    Boolean(authUser) && gpsStatus === 'live' &&
     (isAvailable ||
       activeIncident?.status === 'active' ||
       activeIncident?.status === 'arrived');
@@ -415,22 +421,22 @@ export default function App() {
         if (now - lastGpsPushRef.current < 15000) return;
         lastGpsPushRef.current = now;
 
-        const nowIso = new Date().toISOString();
-        if (isLocationEligible(nowIso, pos.coords.accuracy)) {
+        const capturedAt = new Date(pos.timestamp).toISOString();
+        if (isLocationEligible(capturedAt, pos.coords.accuracy)) {
           updateDoc(doc(db, 'users', authUser.uid), {
             lat: nextCoords.lat,
             lng: nextCoords.lng,
             accuracy: pos.coords.accuracy,
-            updatedAt: nowIso,
+            updatedAt: capturedAt,
           }).catch(() => {});
-        }
+        } else return;
 
         const currentIncId = activeIncidentIdRef.current;
         if (currentIncId) {
           updateDoc(doc(db, 'incidents', currentIncId), {
             lat: nextCoords.lat,
             lng: nextCoords.lng,
-            updatedAt: nowIso,
+            updatedAt: new Date(now).toISOString(),
           }).catch(() => {});
           setActiveIncident((prev) =>
             prev && prev.id === currentIncId
@@ -440,7 +446,7 @@ export default function App() {
         }
       },
       () => {
-        setGpsStatus('unavailable');
+        // Keep watching after a transient timeout.
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
     );
@@ -511,9 +517,13 @@ export default function App() {
     );
     const unsub = onSnapshot(
       q,
+      { includeMetadataChanges: true },
       (snapshot) => {
         const list: IncidentItem[] = [];
         snapshot.forEach((docSnap) => {
+          if (docSnap.metadata.hasPendingWrites && docSnap.id !== activeIncidentIdRef.current) {
+            return;
+          }
           list.push({ id: docSnap.id, ...(docSnap.data() as Omit<IncidentItem, 'id'>) });
         });
         setActiveIncidentsList(list);
@@ -543,7 +553,11 @@ export default function App() {
         if (ownActive) {
           setActiveIncident(ownActive);
           pendingIncidentIdRef.current = ownActive.id;
-          if (sendStatusRef.current === 'idle' || sendStatusRef.current === 'sending') {
+          if (
+            sendStatusRef.current === 'idle' ||
+            sendStatusRef.current === 'sending' ||
+            sendStatusRef.current === 'unconfirmed'
+          ) {
             setSendStatus('sent');
           }
         } else if (activeIncidentIdRef.current && sendStatusRef.current === 'sent') {
@@ -597,13 +611,14 @@ export default function App() {
       setResponses([]);
       return;
     }
-    const respCol = collection(db, 'incidents', activeIncident.id, 'responses');
+    const incidentId = activeIncident.id;
+    const respCol = collection(db, 'incidents', incidentId, 'responses');
     const unsub = onSnapshot(
       respCol,
       (snapshot) => {
         const list: any[] = [];
         snapshot.forEach((docSnap) => {
-          list.push({ id: docSnap.id, ...docSnap.data() });
+          list.push({ ...docSnap.data(), id: docSnap.id, incidentId });
         });
         setResponses(list);
       },
@@ -680,12 +695,12 @@ export default function App() {
     if (!authUser) return false;
     try {
       const trimmedStage = stageInput.trim().slice(0, 100);
-      let nextCoords = coords;
+      let fallbackLocation: { lat: number; lng: number } | undefined;
       if (gpsStatus !== 'live' && trimmedStage) {
         const stageFallback = resolveStageFallbackCoords(trimmedStage);
         if (stageFallback.matchedStage) {
-          nextCoords = { lat: stageFallback.lat, lng: stageFallback.lng };
-          setCoords(nextCoords);
+          fallbackLocation = { lat: stageFallback.lat, lng: stageFallback.lng };
+          setCoords(fallbackLocation);
         }
       }
 
@@ -697,12 +712,11 @@ export default function App() {
         availableForHelp: isAvailable,
         role: isChairman ? 'chairman' : 'rider',
         setupCompleted: true,
-        lat: nextCoords.lat,
-        lng: nextCoords.lng,
-        updatedAt: new Date().toISOString(),
       };
-      await updateDoc(doc(db, 'users', authUser.uid), updated);
-      setUserProfile((prev: any) => ({ ...prev, ...updated }));
+      await updateDoc(doc(db, 'users', authUser.uid), fallbackLocation
+        ? { ...updated, ...fallbackLocation, accuracy: deleteField() }
+        : updated);
+      setUserProfile((prev: any) => ({ ...prev, ...updated, ...fallbackLocation }));
       await loadRegisteredChairmen();
       return true;
     } catch {
@@ -713,18 +727,18 @@ export default function App() {
   const handleToggleAvailable = async (next: boolean) => {
     setIsAvailable(next);
     if (!authUser) return;
+    if (next && gpsStatus !== 'live') void requestRiderLocation();
     try {
       await updateDoc(doc(db, 'users', authUser.uid), {
         availableForHelp: next,
-        updatedAt: new Date().toISOString(),
       });
       setUserProfile((prev: any) => ({ ...prev, availableForHelp: next }));
     } catch {}
   };
 
   // Screen 1 -> Screen 2: One-Tap SOS
-  const handleTriggerSos = async () => {
-    if (!authUser || sendStatus === 'sending') return;
+  const handleTriggerSos = async (chosenLocation?: { lat: number; lng: number; stage?: string }) => {
+    if (!authUser || sendStatus === 'sending' || sendStatus === 'unconfirmed') return;
 
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
@@ -734,6 +748,7 @@ export default function App() {
 
     // Show "Sending SOS..." immediately
     setAutoExpiredNotice(false);
+    setShowPinPicker(false);
     setSendStatus('sending');
     setTrustedSmsState('none');
 
@@ -750,37 +765,33 @@ export default function App() {
     const incidentId = pendingIncidentIdRef.current;
 
     try {
-      // Short timeout GPS fix, falling back to stage coordinates if GPS is blocked
-      let lat = coords.lat;
-      let lng = coords.lng;
-      if (navigator.geolocation) {
+      let location = chosenLocation;
+      if (!location && navigator.geolocation) {
         try {
           const position = await new Promise<GeolocationPosition>((resolve, reject) => {
             navigator.geolocation.getCurrentPosition(resolve, reject, {
               enableHighAccuracy: true,
               timeout: 3500,
-              maximumAge: 300000,
+              maximumAge: MAX_LOCATION_AGE_MS,
             });
           });
-          lat = position.coords.latitude;
-          lng = position.coords.longitude;
-          setCoords({ lat, lng });
-          setGpsStatus('live');
-        } catch {
-          setGpsStatus('unavailable');
-          const stageFallback = resolveStageFallbackCoords(
-            userProfile?.stage || stageInput
-          );
-          if (stageFallback.matchedStage) {
-            lat = stageFallback.lat;
-            lng = stageFallback.lng;
-            setCoords({ lat, lng });
+          if (pendingIncidentIdRef.current !== incidentId) return;
+          if (isLocationEligible(new Date(position.timestamp).toISOString(), position.coords.accuracy)) {
+            location = { lat: position.coords.latitude, lng: position.coords.longitude, stage: userProfile?.stage };
+            setCoords({ lat: location.lat, lng: location.lng });
+            setGpsStatus('live');
           }
-        }
+        } catch { /* The rider can choose a location below. */ }
       }
+      if (pendingIncidentIdRef.current !== incidentId) return;
+      if (!location) {
+        setGpsStatus('unavailable');
+        setSendStatus('needs_location');
+        return;
+      }
+      const { lat, lng, stage } = location;
 
       const nowIso = new Date().toISOString();
-      const attachedBeforeWrite = pendingVoiceNoteRef.current;
 
       const incidentPayload: Omit<IncidentItem, 'id'> & {
         riderPhone: string;
@@ -792,7 +803,7 @@ export default function App() {
         riderId: authUser.uid,
         riderName: userProfile?.name || 'Ruiru Rider',
         riderPhone: userProfile?.phone || '+254 700 000000',
-        stage: userProfile?.stage || '',
+        stage: stage || '',
         lat,
         lng,
         status: 'active',
@@ -800,58 +811,33 @@ export default function App() {
         respondersComingCount: 0,
         trustedContactPhone: userProfile?.trustedContactPhone || '',
         trustedContactSmsStatus: 'none',
-        ...(attachedBeforeWrite
-          ? {
-              voiceNoteDataUrl: attachedBeforeWrite.dataUrl,
-              voiceNoteDurationSec: attachedBeforeWrite.durationSec,
-            }
-          : {}),
         createdAt: nowIso,
         updatedAt: nowIso,
       };
 
-      // Write with timeout guard so network failure lands cleanly on "SOS not sent"
-      await Promise.race([
-        setDoc(doc(db, 'incidents', incidentId), incidentPayload),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Network timeout')), 8000)
-        ),
-      ]);
+      if (pendingIncidentIdRef.current !== incidentId) return;
+      const confirmationTimer = window.setTimeout(() => {
+        if (pendingIncidentIdRef.current === incidentId && sendStatusRef.current === 'sending') {
+          setSendStatus('unconfirmed');
+        }
+      }, 8000);
 
-      let finalIncident: IncidentItem = { id: incidentId, ...incidentPayload };
-      const attachedDuringWrite = pendingVoiceNoteRef.current;
-      if (attachedDuringWrite && !attachedBeforeWrite) {
-        finalIncident = {
-          ...finalIncident,
-          voiceNoteDataUrl: attachedDuringWrite.dataUrl,
-          voiceNoteDurationSec: attachedDuringWrite.durationSec,
-        };
-        updateDoc(doc(db, 'incidents', incidentId), {
-          voiceNoteDataUrl: attachedDuringWrite.dataUrl,
-          voiceNoteDurationSec: attachedDuringWrite.durationSec,
-          updatedAt: new Date().toISOString(),
-        }).catch(() => {});
+      try {
+        await setDoc(doc(db, 'incidents', incidentId), incidentPayload);
+      } finally {
+        window.clearTimeout(confirmationTimer);
       }
-      pendingVoiceNoteRef.current = null;
-      setPendingVoiceNote(null);
+      if (pendingIncidentIdRef.current !== incidentId) return;
 
-      setActiveIncident(finalIncident);
+      setActiveIncident({ id: incidentId, ...incidentPayload });
       setTrustedSmsState('none');
       setSendStatus('sent');
     } catch {
-      setSendStatus('failed');
+      if (pendingIncidentIdRef.current === incidentId) setSendStatus('failed');
     }
   };
 
-  const handleTriggerSosWithVoice = () => {
-    clearVoiceError();
-    handleTriggerSos();
-    startVoiceRecording();
-  };
-
   const handleRemoveVoiceNote = async () => {
-    pendingVoiceNoteRef.current = null;
-    setPendingVoiceNote(null);
     clearVoiceError();
     if (!activeIncident?.id) return;
     const targetId = activeIncident.id;
@@ -883,10 +869,9 @@ export default function App() {
 
   // Cancel SOS (accidental tap -> returns to Ready screen)
   const handleCancelSos = async () => {
-    const idToCancel = activeIncident?.id || pendingIncidentIdRef.current;
+    const idToCancel = activeIncident?.id ||
+      (sendStatus === 'needs_location' ? null : pendingIncidentIdRef.current);
     cancelVoiceRecording();
-    pendingVoiceNoteRef.current = null;
-    setPendingVoiceNote(null);
     pendingIncidentIdRef.current = null;
     setAutoExpiredNotice(false);
     setActiveIncident(null);
@@ -906,7 +891,7 @@ export default function App() {
   };
 
   // Confirm help has arrived -> Screen 4
-  const handleConfirmArrival = async (incidentId: string) => {
+  const handleConfirmArrival = async (incidentId: string, reportFailure = false) => {
     try {
       await updateDoc(doc(db, 'incidents', incidentId), {
         status: 'arrived',
@@ -917,6 +902,7 @@ export default function App() {
         setActiveIncident((prev) => (prev ? { ...prev, status: 'arrived' } : prev));
       }
     } catch (err) {
+      if (reportFailure) throw err;
       console.error('Confirm arrival error:', err);
     }
   };
@@ -926,8 +912,6 @@ export default function App() {
     if (!activeIncident) return;
     const targetId = activeIncident.id;
     cancelVoiceRecording();
-    pendingVoiceNoteRef.current = null;
-    setPendingVoiceNote(null);
     pendingIncidentIdRef.current = null;
     setAutoExpiredNotice(false);
     setSendStatus('ended');
@@ -948,8 +932,6 @@ export default function App() {
   // Screen 5 Home -> Screen 1
   const handleGoHome = () => {
     cancelVoiceRecording();
-    pendingVoiceNoteRef.current = null;
-    setPendingVoiceNote(null);
     pendingIncidentIdRef.current = null;
     setAutoExpiredNotice(false);
     setActiveIncident(null);
@@ -1054,63 +1036,62 @@ export default function App() {
     incidentId: string,
     action: 'coming' | 'cant_help' | 'withdraw'
   ) => {
-    if (!authUser) return;
+    const incident = activeIncidentsList.find((item) => item.id === incidentId);
+    if (!authUser || !incident || incident.riderId === authUser.uid) throw new Error('Alert unavailable');
     const respRef = doc(db, 'incidents', incidentId, 'responses', authUser.uid);
     const incRef = doc(db, 'incidents', incidentId);
-    const prevStatus = myResponsesByIncident[incidentId];
-
-    try {
+    await runTransaction(db, async (transaction) => {
+      const [current, previous] = await Promise.all([
+        transaction.get(incRef),
+        transaction.get(respRef),
+      ]);
+      const data = current.data();
+      if (!data || !['active', 'arrived'].includes(data.status) || isIncidentExpired(data.createdAt)) {
+        throw new Error('Alert closed');
+      }
+      const wasComing = previous.data()?.status === 'coming';
+      const delta = Number(action === 'coming') - Number(wasComing);
+      const now = new Date().toISOString();
       if (action === 'withdraw') {
-        await deleteDoc(respRef);
-        if (prevStatus === 'coming') {
-          await updateDoc(incRef, {
-            respondersComingCount: increment(-1),
-            updatedAt: new Date().toISOString(),
-          });
-        }
+        if (previous.exists()) transaction.delete(respRef);
       } else {
-        await setDoc(respRef, {
+        transaction.set(respRef, {
           incidentId,
           responderId: authUser.uid,
           responderName: userProfile?.name || 'Community Member',
           responderPhone: userProfile?.phone || '+254 700 000000',
-          distanceKm: calculateDistanceKm(
-            coords.lat,
-            coords.lng,
-            activeIncidentsList.find((i) => i.id === incidentId)?.lat ?? coords.lat,
-            activeIncidentsList.find((i) => i.id === incidentId)?.lng ?? coords.lng
-          ),
+          distanceKm: calculateDistanceKm(coords.lat, coords.lng, data.lat, data.lng),
           status: action,
-          createdAt: new Date().toISOString(),
+          createdAt: previous.data()?.createdAt ?? now,
         });
-
-        if (action === 'coming' && prevStatus !== 'coming') {
-          await updateDoc(incRef, {
-            respondersComingCount: increment(1),
-            updatedAt: new Date().toISOString(),
-          });
-        } else if (action === 'cant_help' && prevStatus === 'coming') {
-          await updateDoc(incRef, {
-            respondersComingCount: increment(-1),
-            updatedAt: new Date().toISOString(),
-          });
-        }
       }
-    } catch (err) {
-      console.error('Responder action error:', err);
-    }
+      if (delta && data.respondersComingCount + delta >= 0) {
+        transaction.update(incRef, {
+          respondersComingCount: data.respondersComingCount + delta,
+          updatedAt: now,
+        });
+      }
+    });
+    setMyResponsesByIncident((previous) => ({
+      ...previous,
+      [incidentId]: action === 'withdraw' ? undefined : action,
+    }));
   };
 
   // Derive which of the 5 SOS screens is currently active
-  const comingResponsesCount = useMemo(() => {
-    const subCount = responses.filter((r) => r.status === 'coming').length;
-    const incCount = activeIncident?.respondersComingCount ?? 0;
-    return Math.max(subCount, incCount);
-  }, [responses, activeIncident?.respondersComingCount]);
+  const comingHelpers = useMemo(
+    () => responses.filter((response) =>
+      response.incidentId === activeIncident?.id &&
+      response.id !== activeIncident?.riderId &&
+      response.status === 'coming'
+    ),
+    [responses, activeIncident?.id, activeIncident?.riderId]
+  );
+  const comingResponsesCount = comingHelpers.length;
 
   const visualState: EmergencyVisualState = useMemo(() => {
     if (sendStatus === 'ended') return 'ended';
-    if (sendStatus === 'failed') return 'failed';
+    if (sendStatus === 'failed' || sendStatus === 'unconfirmed') return 'failed';
     if (sendStatus === 'sending') return 'sending';
     if (activeIncident) {
       if (activeIncident.status === 'arrived') return 'arrived';
@@ -1120,16 +1101,7 @@ export default function App() {
     return 'ready';
   }, [sendStatus, activeIncident, comingResponsesCount]);
 
-  // Nearby active alerts count (within 5.00 km, non-expired, and not dismissed)
-  const nearbyAlertsCount = useMemo(() => {
-    return activeIncidentsList.filter((inc) => {
-      if (isIncidentExpired(inc.createdAt, nowMs)) return false;
-      if (myResponsesByIncident[inc.id] === 'cant_help') return false;
-      return calculateDistanceKm(coords.lat, coords.lng, inc.lat, inc.lng) <= 5.0;
-    }).length;
-  }, [activeIncidentsList, coords, myResponsesByIncident, nowMs]);
-
-  // Nearby alerts from other riders for top banner & browser notifications
+  // Share the same incoming alerts across the list, map, counts and notifications.
   const nearbyIncomingAlerts = useMemo(() => {
     if (!authUser) return [];
     return activeIncidentsList.filter((inc) => {
@@ -1172,7 +1144,7 @@ export default function App() {
           });
           n.onclick = () => {
             window.focus();
-            setViewMode('alerts');
+            openAlerts('sos');
             n.close();
           };
         } catch {}
@@ -1190,31 +1162,6 @@ export default function App() {
       return calculateDistanceKm(targetLat, targetLng, h.lat, h.lng) <= 5.0;
     }).length;
   }, [availableHelpersList, activeIncident?.lat, activeIncident?.lng, coords.lat, coords.lng, authUser?.uid]);
-
-  const handleSelectFallbackStageForIncident = async (stageName: string) => {
-    if (!activeIncident || !stageName) return;
-    const fallback = resolveStageFallbackCoords(stageName);
-    setStageInput(stageName);
-    setCoords({ lat: fallback.lat, lng: fallback.lng });
-    setActiveIncident((prev) =>
-      prev
-        ? { ...prev, stage: stageName, lat: fallback.lat, lng: fallback.lng }
-        : prev
-    );
-    try {
-      await updateDoc(doc(db, 'incidents', activeIncident.id), {
-        stage: stageName,
-        lat: fallback.lat,
-        lng: fallback.lng,
-        updatedAt: new Date().toISOString(),
-      });
-    } catch {}
-  };
-
-  const comingHelpers = useMemo(
-    () => responses.filter((r) => r.status === 'coming'),
-    [responses]
-  );
 
   // Nearest/stage-matched registered stage chairman for Settings & Emergency views
   const settingsChairman = useMemo(
@@ -1240,8 +1187,41 @@ export default function App() {
 
   // Render helper for the 5-screen emergency copy & actions
   const renderSosFlow = () => {
+    if (sendStatus === 'needs_location') {
+      const stage = resolveStageFallbackCoords(userProfile?.stage || stageInput);
+      return (
+        <section className="flex-1 space-y-4 px-6 pb-8 pt-8 text-center">
+          <h1 role="status" className="text-2xl font-bold">{dict.sosLocationRequired}</h1>
+          <p className="text-boda-muted dark:text-boda-muted-light">{dict.sosLocationRequiredHint}</p>
+          <a href="tel:112" className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-boda-success font-semibold text-white">
+            <Phone className="h-4 w-4" /> {dict.call112}
+          </a>
+          {stage.matchedStage && (
+            <button
+              type="button"
+              onClick={() => void handleTriggerSos({ lat: stage.lat, lng: stage.lng, stage: stage.matchedStage ?? undefined })}
+              className="min-h-12 w-full rounded-xl border border-[#D1D5DB] px-4 font-semibold dark:border-[#343B46]"
+            >
+              {dict.sosUseStage(stage.matchedStage)}
+            </button>
+          )}
+          {showPinPicker ? (
+            <SosLocationPicker center={coords} lang={lang} dict={dict} onSend={(pin) => void handleTriggerSos(pin)} />
+          ) : (
+            <button type="button" onClick={() => setShowPinPicker(true)}
+              className="min-h-12 w-full rounded-xl border border-[#D1D5DB] px-4 font-semibold dark:border-[#343B46]">
+              {dict.sosDropPin}
+            </button>
+          )}
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <button type="button" onClick={() => void handleTriggerSos()} className="min-h-12 underline">{dict.tryAgain}</button>
+            <button type="button" onClick={handleCancelSos} className="min-h-12 underline">{dict.cancelSos}</button>
+          </div>
+        </section>
+      );
+    }
+
     const showLocationBanner =
-      visualState === 'sending' ||
       visualState === 'active' ||
       visualState === 'on_the_way' ||
       visualState === 'arrived';
@@ -1251,16 +1231,16 @@ export default function App() {
 
     if (visualState === 'sending') {
       heading = dict.sendingSos;
-      subtext = dict.sosActiveSubtext;
+      subtext = '';
     } else if (visualState === 'active') {
       heading = dict.sosIsActive;
       subtext = dict.sosActiveSubtext;
     } else if (visualState === 'failed') {
-      heading = dict.sosNotSent;
-      subtext = dict.sosNotSentSubtext;
+      heading = sendStatus === 'unconfirmed' ? dict.sosUnconfirmed : dict.sosNotSent;
+      subtext = sendStatus === 'unconfirmed' ? dict.sosUnconfirmedSubtext : dict.sosNotSentSubtext;
     } else if (visualState === 'on_the_way') {
-      heading = dict.helpIsOnTheWay;
-      subtext = dict.peopleComing(comingResponsesCount);
+      heading = dict.peopleComing(comingResponsesCount);
+      subtext = '';
     } else if (visualState === 'arrived') {
       heading = dict.helpHasArrived;
       subtext = dict.helpHasArrivedSubtext;
@@ -1293,14 +1273,14 @@ export default function App() {
       if (!hasValidTrustedPhone) return null;
       return (
         <div className="w-full pt-1 space-y-1.5">
-          <p className="text-[13px] font-semibold text-[#626675] dark:text-[#9CA3AF] text-center">
+          <p className="text-[13px] font-semibold text-boda-muted dark:text-boda-muted-light text-center">
             {dict.notifyTrustedTitle}
           </p>
           <div className="grid grid-cols-2 gap-2">
             <a
               href={formatSmsHref(effectiveTrustedPhone, trustedMessage)}
               onClick={handleMarkTrustedNotified}
-              className="min-h-[48px] px-3 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[#15172B] dark:text-[#F4F5F7] text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+              className="min-h-[48px] px-3 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-boda-surface-dark text-boda-ink dark:text-boda-ink-light text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
             >
               <MessageSquare className="w-4 h-4 shrink-0" />
               <span>{dict.sendTrustedSms}</span>
@@ -1321,13 +1301,13 @@ export default function App() {
     };
 
     const attachedVoiceUrl =
-      activeIncident?.voiceNoteDataUrl || pendingVoiceNote?.dataUrl || null;
+      activeIncident?.voiceNoteDataUrl;
     const attachedVoiceDuration =
-      activeIncident?.voiceNoteDurationSec ?? pendingVoiceNote?.durationSec;
+      activeIncident?.voiceNoteDurationSec;
 
     const renderVoiceNoteSection = () => (
       <div className="w-full pt-1 space-y-1.5">
-        <p className="text-[13px] font-semibold text-[#626675] dark:text-[#9CA3AF] text-center">
+        <p className="text-[13px] font-semibold text-boda-muted dark:text-boda-muted-light text-center">
           {dict.voiceNoteTitle}
         </p>
 
@@ -1340,7 +1320,7 @@ export default function App() {
             <button
               type="button"
               onClick={stopVoiceRecording}
-              className="min-h-[48px] px-3.5 rounded-xl bg-[#D71920] hover:bg-[#B8141A] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              className="min-h-[48px] px-3.5 rounded-xl bg-boda-sos hover:bg-[#B8141A] text-white text-[14px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
               <span>{dict.stopRecording}</span>
@@ -1357,7 +1337,7 @@ export default function App() {
           <button
             type="button"
             onClick={startVoiceRecording}
-            className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[#15172B] dark:text-[#F4F5F7] text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+            className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-boda-surface-dark text-boda-ink dark:text-boda-ink-light text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
           >
             <Mic className="w-4 h-4 text-[#D71920]" />
             <span>{dict.recordVoiceNote}</span>
@@ -1365,7 +1345,7 @@ export default function App() {
         )}
 
         {voiceErrorType && (
-          <p className="text-[13px] text-[#626675] dark:text-[#9CA3AF] text-center">
+          <p className="text-[13px] text-boda-muted dark:text-boda-muted-light text-center">
             {voiceErrorType === 'size'
               ? dict.voiceRecordingTooLarge
               : dict.voiceRecordingError}
@@ -1380,23 +1360,27 @@ export default function App() {
         <div className="h-10 flex items-center justify-center">
           {showLocationBanner && (
             <LocationBanner
-              label={dict.locationSharingActive}
-              liveText={dict.liveBadge}
+              label={gpsStatus === 'live' ? dict.locationSharingActive : dict.sosSharedPin}
+              liveText={gpsStatus === 'live' ? dict.liveBadge : dict.sosPinBadge}
             />
           )}
         </div>
 
         {/* Slot B: Fixed-position Heading & Supporting Copy */}
         <div className="min-h-[96px] flex flex-col items-center justify-center text-center mt-2">
-          <h1 className="text-[24px] font-bold leading-[1.25] text-[#15172B] dark:text-[#F4F5F7] text-balance">
-            {heading}
-          </h1>
-          <p className="text-[16px] font-normal leading-[1.5] text-[#626675] dark:text-[#9CA3AF] mt-2 max-w-[300px]">
-            {subtext}
-          </p>
+          <div aria-live="polite" aria-atomic="true">
+            <h1 className="text-[26px] font-bold leading-[1.25] text-boda-ink dark:text-boda-ink-light text-balance">
+              {heading}
+            </h1>
+            {subtext && (
+              <p className="text-[17px] font-normal leading-[1.5] text-boda-muted dark:text-boda-muted-light mt-2 max-w-[300px] mx-auto">
+                {subtext}
+              </p>
+            )}
+          </div>
           {(visualState === 'active' || visualState === 'on_the_way') &&
             activeIncident?.createdAt && (
-              <p className="text-[13px] font-medium text-[#626675] dark:text-[#9CA3AF] mt-1 tabular-nums">
+              <p className="text-[13px] font-medium text-boda-muted dark:text-boda-muted-light mt-1 tabular-nums">
                 {dict.startedAgoLabel(
                   formatAlertAge(activeIncident.createdAt, lang, nowMs)
                 )}
@@ -1408,7 +1392,7 @@ export default function App() {
         <div className="flex flex-col items-center justify-center my-4">
           <EmergencyCircle
             state={visualState}
-            onTriggerSos={handleTriggerSos}
+            onTriggerSos={() => void handleTriggerSos()}
             disabled={visualState === 'sending'}
             sosAriaLabel={dict.sendEmergencyAlert}
           />
@@ -1417,36 +1401,24 @@ export default function App() {
         {/* Slot D: Fixed-position Bottom Action Area */}
         <div className="min-h-[124px] flex flex-col items-center justify-start pt-2 gap-2">
           {visualState === 'ready' && (
-            <>
-              <div className="w-full grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={handleTriggerSosWithVoice}
-                  className="min-h-[48px] px-3 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[#15172B] dark:text-[#F4F5F7] text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-                >
-                  <Mic className="w-4 h-4 text-[#D71920] shrink-0" />
-                  <span className="truncate">{dict.sosWithVoice}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('walkie')}
-                  className={`min-h-[48px] px-3 rounded-xl border text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    walkie.isEnabled
-                      ? 'border-[#16843B] bg-[#EBF9F1] dark:bg-[#14281D] text-[#16843B] dark:text-[#4ADE80]'
-                      : 'border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[#15172B] dark:text-[#F4F5F7] hover:bg-black/5 dark:hover:bg-white/5'
-                  }`}
-                >
-                  <Radio className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{dict.walkieButtonLabel}</span>
-                </button>
-              </div>
-              <a
-                href="tel:112"
-                className="min-h-[48px] px-6 inline-flex items-center justify-center text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] underline underline-offset-4 hover:opacity-75 transition-opacity"
-              >
-                {dict.call112}
-              </a>
-            </>
+            <a
+              href="tel:112"
+              className="min-h-[48px] px-6 inline-flex items-center justify-center text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light underline underline-offset-4 hover:opacity-75 transition-opacity"
+            >
+              {dict.call112}
+            </a>
+          )}
+
+          {visualState !== 'ready' && visualState !== 'ended' && (
+            <a
+              href="tel:112"
+              className={visualState === 'failed' || visualState === 'active'
+                ? 'w-full min-h-[48px] rounded-xl bg-boda-success hover:bg-[#126E31] text-white text-[16px] font-semibold inline-flex items-center justify-center gap-2'
+                : 'min-h-[48px] px-6 inline-flex items-center justify-center gap-2 text-[16px] font-semibold underline underline-offset-4'}
+            >
+              <Phone className="w-4 h-4" />
+              <span>{dict.call112}</span>
+            </a>
           )}
 
           {(visualState === 'sending' || visualState === 'active') && (
@@ -1454,63 +1426,15 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleCancelSos}
-                className="min-h-[48px] px-6 inline-flex items-center justify-center text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] underline underline-offset-4 hover:opacity-75 transition-opacity"
+                className="min-h-[48px] px-6 inline-flex items-center justify-center text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light underline underline-offset-4 hover:opacity-75 transition-opacity"
               >
                 {dict.cancelSos}
               </button>
 
               {visualState === 'active' && activeIncident && (
                 <>
-                  <p
-                    className={`text-[14px] font-semibold text-center ${
-                      eligibleHelpersCount > 0
-                        ? 'text-[#16843B] dark:text-[#4ADE80]'
-                        : 'text-[#626675] dark:text-[#9CA3AF]'
-                    }`}
-                  >
-                    {eligibleHelpersCount > 0
-                      ? dict.eligibleHelpersNearby(eligibleHelpersCount)
-                      : dict.noNearbyRespondersNote}
-                  </p>
-
-                  {gpsStatus === 'unavailable' && (
-                    <div className="w-full pt-1 space-y-1.5">
-                      <label
-                        htmlFor="active-stage-fallback"
-                        className="block text-[13px] font-semibold text-[#626675] dark:text-[#9CA3AF] text-center"
-                      >
-                        {activeIncident.stage
-                          ? dict.gpsStageFallbackNotice(activeIncident.stage)
-                          : dict.updateStagePinPrompt}
-                      </label>
-                      <select
-                        id="active-stage-fallback"
-                        value={
-                          RUIRU_STAGE_PRESETS.includes(
-                            (activeIncident.stage || '') as (typeof RUIRU_STAGE_PRESETS)[number]
-                          )
-                            ? activeIncident.stage
-                            : ''
-                        }
-                        onChange={(e) => {
-                          if (e.target.value) {
-                            handleSelectFallbackStageForIncident(e.target.value);
-                          }
-                        }}
-                        className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[15px] text-[#15172B] dark:text-[#F4F5F7]"
-                      >
-                        <option value="">{dict.updateStagePinPrompt}</option>
-                        {RUIRU_STAGE_PRESETS.map((preset) => (
-                          <option key={preset} value={preset}>
-                            {preset}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
                   <div className="w-full pt-2 space-y-2">
-                    <p className="text-[14px] font-semibold text-[#626675] dark:text-[#9CA3AF] text-center">
+                    <p className="text-[14px] font-semibold text-boda-muted dark:text-boda-muted-light text-center">
                       {dict.sosReasonPrompt}
                     </p>
                     <div className="grid grid-cols-2 gap-2">
@@ -1523,8 +1447,8 @@ export default function App() {
                             onClick={() => handleSelectReason(reasonKey)}
                             className={`min-h-[48px] px-3 rounded-xl border text-[15px] font-semibold transition-colors duration-150 ${
                               isSelected
-                                ? 'bg-[#D71920] border-[#D71920] text-white'
-                                : 'bg-white dark:bg-[#1D2227] border-[#D1D5DB] dark:border-[#2E353E] text-[#15172B] dark:text-[#F4F5F7] hover:bg-black/5 dark:hover:bg-white/5'
+                                ? 'bg-boda-sos border-[#D71920] text-white'
+                                : 'bg-white dark:bg-boda-surface-dark border-[#D1D5DB] dark:border-[#2E353E] text-boda-ink dark:text-boda-ink-light hover:bg-black/5 dark:hover:bg-white/5'
                             }`}
                           >
                             {dict.reasons[reasonKey]}
@@ -1535,8 +1459,6 @@ export default function App() {
                   </div>
                 </>
               )}
-
-              {visualState === 'sending' && isRecordingVoice && renderVoiceNoteSection()}
 
               {visualState === 'active' && renderVoiceNoteSection()}
 
@@ -1553,7 +1475,7 @@ export default function App() {
                   {incidentChairman && (
                     <a
                       href={formatTelHref(incidentChairman.phone)}
-                      className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-[#F9FAFB] dark:bg-[#1D2227] text-[#15172B] dark:text-[#F4F5F7] text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors"
+                      className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-boda-surface dark:bg-boda-surface-dark text-boda-ink dark:text-boda-ink-light text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors"
                     >
                       <Phone className="w-4 h-4 shrink-0 text-[#D71920]" />
                       <span className="truncate">
@@ -1561,17 +1483,6 @@ export default function App() {
                       </span>
                     </a>
                   )}
-                  <a
-                    href="tel:112"
-                    className={`min-h-[48px] px-6 inline-flex items-center justify-center gap-2 text-[16px] font-semibold transition-colors ${
-                      eligibleHelpersCount === 0
-                        ? 'w-full rounded-xl bg-[#16843B] hover:bg-[#126E31] text-white'
-                        : 'text-[#16843B] dark:text-[#4ADE80] hover:opacity-75'
-                    }`}
-                  >
-                    <Phone className="w-4 h-4" />
-                    <span>{dict.call112}</span>
-                  </a>
                 </>
               )}
             </>
@@ -1579,18 +1490,11 @@ export default function App() {
 
           {visualState === 'failed' && (
             <div className="w-full flex flex-col items-center gap-2">
-              <a
-                href="tel:112"
-                className="w-full min-h-[48px] rounded-xl bg-[#16843B] hover:bg-[#126E31] text-white text-[16px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <Phone className="w-4 h-4" />
-                <span>{dict.call112}</span>
-              </a>
               {renderTrustedContactActions()}
               {settingsChairman && (
                 <a
                   href={formatTelHref(settingsChairman.phone)}
-                  className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-[#F9FAFB] dark:bg-[#1D2227] text-[#15172B] dark:text-[#F4F5F7] text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors"
+                  className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-boda-surface dark:bg-boda-surface-dark text-boda-ink dark:text-boda-ink-light text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors"
                 >
                   <Phone className="w-4 h-4 shrink-0 text-[#D71920]" />
                   <span className="truncate">
@@ -1598,21 +1502,26 @@ export default function App() {
                   </span>
                 </a>
               )}
-              <button
-                type="button"
-                onClick={handleTriggerSos}
-                className="min-h-[48px] px-6 inline-flex items-center justify-center text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] underline underline-offset-4 hover:opacity-75 transition-opacity"
-              >
-                {dict.tryAgain}
-              </button>
+              {sendStatus === 'failed' && (
+                <button
+                  type="button"
+                  onClick={() => void handleTriggerSos()}
+                  className="min-h-[48px] px-6 inline-flex items-center justify-center text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light underline underline-offset-4 hover:opacity-75 transition-opacity"
+                >
+                  {dict.tryAgain}
+                </button>
+              )}
             </div>
           )}
 
           {visualState === 'on_the_way' && (
             <div className="w-full flex flex-col items-center gap-2">
               {comingHelpers.length > 0 && (
-                <div className="w-full rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] bg-[#F9FAFB] dark:bg-[#1D2227] divide-y divide-[#E5E7EB] dark:divide-[#2A3038] mb-1">
+                <div className="w-full rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] bg-boda-surface dark:bg-boda-surface-dark divide-y divide-[#E5E7EB] dark:divide-[#2A3038] mb-1">
                   {comingHelpers.map((helper) => {
+                    const location = availableHelpersList.find((entry) => entry.id === helper.id);
+                    const origin = location?.updatedAt && typeof location.accuracy === 'number' &&
+                      isLocationEligible(location.updatedAt, location.accuracy) ? location : undefined;
                     const hasPhone =
                       typeof helper.responderPhone === 'string' &&
                       helper.responderPhone.replace(/[^\d]/g, '').length >= 6;
@@ -1622,19 +1531,22 @@ export default function App() {
                         className="px-3.5 py-2 flex items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
-                          <p className="text-[15px] font-bold text-[#15172B] dark:text-[#F4F5F7] truncate">
+                          <p className="text-[15px] font-bold text-boda-ink dark:text-boda-ink-light truncate">
                             {helper.responderName || dict.helpersComingTitle}
                           </p>
                           {typeof helper.distanceKm === 'number' && (
-                            <p className="text-[13px] text-[#626675] dark:text-[#9CA3AF]">
+                            <p className="text-[13px] text-boda-muted dark:text-boda-muted-light">
                               {dict.awayLabel(helper.distanceKm.toFixed(1))}
                             </p>
+                          )}
+                          {activeIncident && (
+                            <HelperEta origin={origin} destination={activeIncident} lang={lang} dict={dict} />
                           )}
                         </div>
                         {hasPhone && (
                           <a
                             href={formatTelHref(helper.responderPhone)}
-                            className="min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#343B46] bg-white dark:bg-[#242A30] text-[#15172B] dark:text-[#F4F5F7] text-[14px] font-semibold inline-flex items-center gap-1.5 shrink-0 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                            className="min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#343B46] bg-white dark:bg-[#242A30] text-boda-ink dark:text-boda-ink-light text-[14px] font-semibold inline-flex items-center gap-1.5 shrink-0 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
                           >
                             <Phone className="w-4 h-4 text-[#16843B]" />
                             <span>{dict.callHelper}</span>
@@ -1646,19 +1558,12 @@ export default function App() {
                 </div>
               )}
 
-              <a
-                href="tel:112"
-                className="w-full min-h-[48px] rounded-xl bg-[#16843B] hover:bg-[#126E31] text-white text-[16px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <Phone className="w-4 h-4" />
-                <span>{dict.call112}</span>
-              </a>
               {renderVoiceNoteSection()}
               {renderTrustedContactActions()}
               {incidentChairman && (
                 <a
                   href={formatTelHref(incidentChairman.phone)}
-                  className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-[#F9FAFB] dark:bg-[#1D2227] text-[#15172B] dark:text-[#F4F5F7] text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors"
+                  className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-boda-surface dark:bg-boda-surface-dark text-boda-ink dark:text-boda-ink-light text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors"
                 >
                   <Phone className="w-4 h-4 shrink-0 text-[#D71920]" />
                   <span className="truncate">
@@ -1670,7 +1575,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleConfirmArrival(activeIncident.id)}
-                  className="min-h-[48px] px-4 inline-flex items-center justify-center text-[14px] font-semibold text-[#626675] dark:text-[#9CA3AF] hover:text-[#15172B] dark:hover:text-[#F4F5F7] transition-colors"
+                  className="min-h-[48px] px-4 inline-flex items-center justify-center text-[14px] font-semibold text-boda-muted dark:text-boda-muted-light hover:text-boda-ink dark:hover:text-boda-ink-light transition-colors"
                 >
                   {dict.confirmHelpArrived}
                 </button>
@@ -1682,7 +1587,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleEndEmergency}
-              className="w-full min-h-[48px] rounded-xl bg-[#16843B] hover:bg-[#126E31] text-white text-[16px] font-semibold inline-flex items-center justify-center transition-colors"
+              className="w-full min-h-[48px] rounded-xl bg-boda-success hover:bg-[#126E31] text-white text-[16px] font-semibold inline-flex items-center justify-center transition-colors"
             >
               {dict.endEmergency}
             </button>
@@ -1692,7 +1597,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleGoHome}
-              className="w-full min-h-[48px] rounded-xl bg-[#16843B] hover:bg-[#126E31] text-white text-[16px] font-semibold inline-flex items-center justify-center transition-colors"
+              className="w-full min-h-[48px] rounded-xl bg-boda-success hover:bg-[#126E31] text-white text-[16px] font-semibold inline-flex items-center justify-center transition-colors"
             >
               {dict.home}
             </button>
@@ -1706,14 +1611,14 @@ export default function App() {
   const renderAuthScreen = () => (
     <div className="flex-1 flex flex-col justify-between px-6 pt-4 pb-10">
       <div className="flex justify-end">
-        <div className="inline-flex rounded-xl bg-[#F4F5F7] dark:bg-[#1D2227] p-1">
+        <div className="inline-flex rounded-xl bg-boda-surface dark:bg-boda-surface-dark p-1">
           <button
             type="button"
             onClick={() => setLang('en')}
             className={`min-h-[40px] px-3 rounded-lg text-[14px] font-semibold transition-colors ${
               lang === 'en'
-                ? 'bg-white dark:bg-[#2A3038] text-[#15172B] dark:text-white shadow-xs'
-                : 'text-[#626675] dark:text-[#9CA3AF]'
+                ? 'bg-white dark:bg-[#2A3038] text-boda-ink dark:text-white shadow-xs'
+                : 'text-boda-muted dark:text-boda-muted-light'
             }`}
           >
             English
@@ -1723,8 +1628,8 @@ export default function App() {
             onClick={() => setLang('sw')}
             className={`min-h-[40px] px-3 rounded-lg text-[14px] font-semibold transition-colors ${
               lang === 'sw'
-                ? 'bg-white dark:bg-[#2A3038] text-[#15172B] dark:text-white shadow-xs'
-                : 'text-[#626675] dark:text-[#9CA3AF]'
+                ? 'bg-white dark:bg-[#2A3038] text-boda-ink dark:text-white shadow-xs'
+                : 'text-boda-muted dark:text-boda-muted-light'
             }`}
           >
             Kiswahili
@@ -1733,12 +1638,12 @@ export default function App() {
       </div>
 
       <div className="flex flex-col items-center text-center my-auto py-8">
-        <EmergencyCircle state="active" disablePulse sosAriaLabel={dict.setupTitle} />
+        <EmergencyCircle state="active" sosAriaLabel={dict.setupTitle} />
 
-        <h1 className="text-[24px] font-bold text-[#15172B] dark:text-[#F4F5F7] mt-8">
+        <h1 className="text-[26px] font-bold text-boda-ink dark:text-boda-ink-light mt-8">
           {dict.setupTitle}
         </h1>
-        <p className="text-[16px] text-[#626675] dark:text-[#9CA3AF] mt-2 max-w-[300px]">
+        <p className="text-[17px] text-boda-muted dark:text-boda-muted-light mt-2 max-w-[300px]">
           {dict.setupSubtitle}
         </p>
 
@@ -1753,7 +1658,7 @@ export default function App() {
         <button
           type="button"
           onClick={handleGoogleLogin}
-          className="w-full min-h-[48px] px-4 rounded-xl bg-[#15172B] dark:bg-[#F4F5F7] text-white dark:text-[#15172B] text-[16px] font-semibold inline-flex items-center justify-center gap-3 hover:opacity-90 transition-opacity"
+          className="w-full min-h-[48px] px-4 rounded-xl bg-[#15172B] dark:bg-boda-surface text-white dark:text-boda-ink text-[16px] font-semibold inline-flex items-center justify-center gap-3 hover:opacity-90 transition-opacity"
         >
           <span>{dict.signInWithGoogle}</span>
         </button>
@@ -1761,16 +1666,19 @@ export default function App() {
         <button
           type="button"
           onClick={handleAnonLogin}
-          className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] text-[#15172B] dark:text-[#F4F5F7] text-[16px] font-semibold inline-flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+          className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] text-boda-ink dark:text-boda-ink-light text-[16px] font-semibold inline-flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
         >
           {dict.quickDemoLogin}
         </button>
+        <a href="tel:112" className="flex min-h-12 items-center justify-center font-semibold underline">
+          {dict.call112}
+        </a>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-dvh w-full bg-white dark:bg-[#14181B] text-[#15172B] dark:text-[#F4F5F7] flex flex-col">
+    <div className="min-h-dvh w-full bg-boda-canvas dark:bg-boda-dark text-boda-ink dark:text-boda-ink-light flex flex-col">
       {mapsQuotaExceeded && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
           <span>
@@ -1810,42 +1718,13 @@ export default function App() {
             !userProfile.setupCompleted &&
             (!userProfile.phone || userProfile.phone === '+254 700 000000')
           ) &&
-          walkie.isEnabled &&
-          viewMode !== 'walkie' &&
-          viewMode !== 'drill' && (
-            <button
-              type="button"
-              onClick={() => setViewMode('walkie')}
-              className="mx-6 mt-1 mb-1 min-h-[44px] px-4 rounded-xl border border-[#16843B] bg-[#EBF9F1] dark:bg-[#14281D] text-[#16843B] dark:text-[#4ADE80] flex items-center justify-between gap-3 text-left hover:opacity-90 transition-opacity"
-            >
-              <span className="inline-flex items-center gap-2 min-w-0 text-[13px] font-semibold tabular-nums">
-                <Radio className="w-4 h-4 shrink-0" />
-                <span className="truncate">
-                  {walkie.activeSpeaker
-                    ? dict.walkieSpeakingNow(
-                        walkie.activeSpeaker.name,
-                        walkie.activeSpeaker.distanceKm.toFixed(1)
-                      )
-                    : dict.walkieBannerOn(walkie.peers.length)}
-                </span>
-              </span>
-              <ChevronRight className="w-4 h-4 shrink-0" />
-            </button>
-          )}
-
-        {authUser &&
-          userProfile &&
-          !(
-            !userProfile.setupCompleted &&
-            (!userProfile.phone || userProfile.phone === '+254 700 000000')
-          ) &&
           viewMode === 'sos' &&
           isAvailable &&
           nearbyIncomingAlerts.length > 0 && (
             <button
               type="button"
-              onClick={() => setViewMode('alerts')}
-              className="mx-6 mt-1 mb-1 min-h-[48px] px-4 rounded-xl bg-[#D71920] text-white flex items-center justify-between gap-3 text-left hover:bg-[#B8141A] transition-colors"
+              onClick={() => openAlerts('sos')}
+              className="mx-6 mt-1 mb-1 min-h-[48px] px-4 rounded-xl bg-boda-sos text-white flex items-center justify-between gap-3 text-left hover:bg-[#B8141A] transition-colors"
             >
               <span className="inline-flex items-center gap-2 min-w-0 text-[14px] font-semibold">
                 <Bell className="w-4 h-4 shrink-0" />
@@ -1877,10 +1756,8 @@ export default function App() {
             setNameInput={setNameInput}
             phoneInput={phoneInput}
             setPhoneInput={setPhoneInput}
-            stageInput={stageInput}
-            setStageInput={setStageInput}
-            trustedPhone={trustedPhone}
-            setTrustedPhone={setTrustedPhone}
+            locationReady={gpsStatus === 'live'}
+            onEnableLocation={requestRiderLocation}
             onCompleteSetup={handleSaveProfile}
           />
         ) : viewMode === 'settings' ? (
@@ -1906,8 +1783,8 @@ export default function App() {
             setIsChairman={setIsChairman}
             localChairman={settingsChairman}
             onSaveProfile={handleSaveProfile}
-            onOpenNearbyAlerts={() => setViewMode('alerts')}
-            nearbyAlertsCount={nearbyAlertsCount}
+            onOpenNearbyAlerts={() => openAlerts('settings')}
+            nearbyAlertsCount={nearbyIncomingAlerts.length}
             onOpenWalkieTalkie={() => setViewMode('walkie')}
             walkieEnabled={walkie.isEnabled}
             walkiePeersCount={walkie.peers.length}
@@ -1935,20 +1812,20 @@ export default function App() {
             onStopPtt={walkie.stopPtt}
             onToggleOpenMic={walkie.toggleOpenMic}
             onToggleSpeakerMute={walkie.toggleSpeakerMute}
-            onBack={() => setViewMode('sos')}
+            onBack={() => setViewMode('settings')}
           />
         ) : viewMode === 'alerts' ? (
           <IncomingAlertsView
             dict={dict}
             lang={lang}
-            currentUserId={authUser.uid}
             userLat={coords.lat}
             userLng={coords.lng}
-            incidents={activeIncidentsList}
+            incidents={nearbyIncomingAlerts}
             myResponsesByIncident={myResponsesByIncident}
             onRespond={handleResponderAction}
-            onConfirmArrival={handleConfirmArrival}
-            onBack={() => setViewMode('sos')}
+            onConfirmArrival={(id) => handleConfirmArrival(id, true)}
+            backLabel={alertsReturnTo === 'settings' ? dict.backToSettings : dict.backToSos}
+            onBack={() => setViewMode(alertsReturnTo)}
           />
         ) : viewMode === 'history' ? (
           <EmergencyHistoryView

@@ -56,7 +56,7 @@ export const EmergencyHistoryView: React.FC<EmergencyHistoryViewProps> = ({
     }
     if (status === 'cancelled') {
       return (
-        <span className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-[#626675] dark:text-[#9CA3AF]">
+        <span className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-boda-muted dark:text-boda-muted-light">
           <XCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{dict.statusCancelled}</span>
         </span>
@@ -76,20 +76,20 @@ export const EmergencyHistoryView: React.FC<EmergencyHistoryViewProps> = ({
         <button
           type="button"
           onClick={onBack}
-          className="min-h-[48px] -ml-2 px-2 inline-flex items-center gap-1.5 text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] hover:opacity-75 transition-opacity"
+          className="min-h-[48px] -ml-2 px-2 inline-flex items-center gap-1.5 text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light hover:opacity-75 transition-opacity"
         >
           <ArrowLeft className="w-5 h-5" />
           <span>{dict.backToSettings}</span>
         </button>
       </div>
 
-      <h1 className="text-[24px] font-bold text-[#15172B] dark:text-[#F4F5F7] mb-6">
+      <h1 className="text-[26px] font-bold text-boda-ink dark:text-boda-ink-light mb-6">
         {dict.historyTitle}
       </h1>
 
       {loading ? (
         <div className="py-12 text-center">
-          <p className="text-[16px] text-[#626675] dark:text-[#9CA3AF]">
+          <p className="text-[17px] text-boda-muted dark:text-boda-muted-light">
             {dict.historyLoading}
           </p>
         </div>
@@ -101,17 +101,17 @@ export const EmergencyHistoryView: React.FC<EmergencyHistoryViewProps> = ({
           <button
             type="button"
             onClick={onRetry}
-            className="min-h-[48px] px-6 rounded-xl bg-[#15172B] dark:bg-[#F4F5F7] text-white dark:text-[#15172B] text-[16px] font-semibold hover:opacity-90 transition-opacity"
+            className="min-h-[48px] px-6 rounded-xl bg-[#15172B] dark:bg-boda-surface text-white dark:text-boda-ink text-[16px] font-semibold hover:opacity-90 transition-opacity"
           >
             {dict.tryAgain}
           </button>
         </div>
       ) : items.length === 0 ? (
         <div className="py-12 text-center space-y-2">
-          <p className="text-[18px] font-bold text-[#15172B] dark:text-[#F4F5F7]">
+          <p className="text-[18px] font-bold text-boda-ink dark:text-boda-ink-light">
             {dict.historyEmptyTitle}
           </p>
-          <p className="text-[16px] text-[#626675] dark:text-[#9CA3AF]">
+          <p className="text-[17px] text-boda-muted dark:text-boda-muted-light">
             {dict.historyEmptySubtext}
           </p>
         </div>
@@ -130,17 +130,17 @@ export const EmergencyHistoryView: React.FC<EmergencyHistoryViewProps> = ({
               <li key={item.id} className="py-4 space-y-1.5">
                 <div className="flex items-center justify-between gap-3">
                   {renderStatus(item.status)}
-                  <span className="text-[14px] text-[#626675] dark:text-[#9CA3AF] tabular-nums text-right">
+                  <span className="text-[14px] text-boda-muted dark:text-boda-muted-light tabular-nums text-right">
                     {startedText}
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-[#626675] dark:text-[#9CA3AF]">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-boda-muted dark:text-boda-muted-light">
                   <span>{dict.respondersJoinedLabel(count)}</span>
                   {item.reason && dict.reasons[item.reason] ? (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="font-semibold text-[#15172B] dark:text-[#F4F5F7]">
+                      <span className="font-semibold text-boda-ink dark:text-boda-ink-light">
                         {dict.reasons[item.reason]}
                       </span>
                     </>
@@ -160,7 +160,7 @@ export const EmergencyHistoryView: React.FC<EmergencyHistoryViewProps> = ({
                 </div>
 
                 {closedText && (
-                  <p className="text-[13px] text-[#626675] dark:text-[#9CA3AF] tabular-nums">
+                  <p className="text-[13px] text-boda-muted dark:text-boda-muted-light tabular-nums">
                     {dict.closedAtLabel}: {closedText}
                   </p>
                 )}

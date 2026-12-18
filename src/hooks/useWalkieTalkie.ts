@@ -534,6 +534,11 @@ export function useWalkieTalkie({
     setIsPttHeld(false);
   }, []);
 
+  const stopTransmitting = useCallback(() => {
+    setIsPttHeld(false);
+    setIsOpenMic(false);
+  }, []);
+
   const toggleOpenMic = useCallback(async () => {
     if (!isEnabledRef.current) return;
     await ensureAudioContext();
@@ -565,6 +570,7 @@ export function useWalkieTalkie({
     toggleEnabled,
     startPtt,
     stopPtt,
+    stopTransmitting,
     toggleOpenMic,
     toggleSpeakerMute,
     disableWalkie,

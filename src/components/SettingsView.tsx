@@ -112,267 +112,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <button
           type="button"
           onClick={onBackToSos}
-          className="min-h-[48px] -ml-2 px-2 inline-flex items-center gap-1.5 text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] hover:opacity-75 transition-opacity"
+          className="min-h-[48px] -ml-2 px-2 inline-flex items-center gap-1.5 text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light hover:opacity-75 transition-opacity"
         >
           <ArrowLeft className="w-5 h-5" />
           <span>{dict.backToSos}</span>
         </button>
       </div>
 
-      <h1 className="text-[24px] font-bold text-[#15172B] dark:text-[#F4F5F7] mb-6">
+      <h1 className="text-[26px] font-bold text-boda-ink dark:text-boda-ink-light mb-6">
         {dict.settingsTitle}
       </h1>
 
       <div className="space-y-6">
-        {/* Language & Appearance */}
-        <section className="space-y-4">
-          <div>
-            <p className="text-[14px] font-semibold text-[#15172B] dark:text-[#F4F5F7] mb-2">
-              {dict.languageLabel}
-            </p>
-            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#F4F5F7] dark:bg-[#1D2227]">
-              <button
-                type="button"
-                onClick={() => onChangeLang('en')}
-                className={`min-h-[48px] rounded-lg text-[16px] font-semibold transition-colors duration-150 ${
-                  lang === 'en'
-                    ? 'bg-white dark:bg-[#2A3038] text-[#15172B] dark:text-white shadow-xs'
-                    : 'text-[#626675] dark:text-[#9CA3AF]'
-                }`}
-              >
-                English
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeLang('sw')}
-                className={`min-h-[48px] rounded-lg text-[16px] font-semibold transition-colors duration-150 ${
-                  lang === 'sw'
-                    ? 'bg-white dark:bg-[#2A3038] text-[#15172B] dark:text-white shadow-xs'
-                    : 'text-[#626675] dark:text-[#9CA3AF]'
-                }`}
-              >
-                Kiswahili
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <p className="text-[14px] font-semibold text-[#15172B] dark:text-[#F4F5F7] mb-2">
-              {dict.themeLabel}
-            </p>
-            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#F4F5F7] dark:bg-[#1D2227]">
-              <button
-                type="button"
-                onClick={() => onChangeTheme(false)}
-                className={`min-h-[48px] rounded-lg text-[16px] font-semibold transition-colors duration-150 ${
-                  !isDark
-                    ? 'bg-white dark:bg-[#2A3038] text-[#15172B] dark:text-white shadow-xs'
-                    : 'text-[#626675] dark:text-[#9CA3AF]'
-                }`}
-              >
-                {dict.lightMode}
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeTheme(true)}
-                className={`min-h-[48px] rounded-lg text-[16px] font-semibold transition-colors duration-150 ${
-                  isDark
-                    ? 'bg-white dark:bg-[#2A3038] text-[#15172B] dark:text-white shadow-xs'
-                    : 'text-[#626675] dark:text-[#9CA3AF]'
-                }`}
-              >
-                {dict.darkMode}
-              </button>
-            </div>
-          </div>
-
-          <PWAInstallButton dict={dict} />
-        </section>
-
-        <hr className="border-t border-[#E5E7EB] dark:border-[#262C34]" />
-
-        {/* Community Response */}
-        <section className="space-y-3">
-          <h2 className="text-[16px] font-bold text-[#15172B] dark:text-[#F4F5F7]">
-            {dict.responderSectionTitle}
-          </h2>
-
-          <div className="flex items-center justify-between gap-4 py-1">
-            <div className="min-w-0">
-              <p className="text-[16px] font-medium text-[#15172B] dark:text-[#F4F5F7]">
-                {dict.availableToHelp}
-              </p>
-              <p className="text-[14px] text-[#626675] dark:text-[#9CA3AF]">
-                {dict.availableToHelpHint}
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isAvailable}
-              onClick={() => onToggleAvailable(!isAvailable)}
-              className={`min-h-[48px] min-w-[60px] px-1 flex items-center rounded-full transition-colors duration-150 shrink-0 ${
-                isAvailable
-                  ? 'bg-[#16843B] justify-end'
-                  : 'bg-[#D1D5DB] dark:bg-[#374151] justify-start'
-              }`}
-            >
-              <span className="w-7 h-7 rounded-full bg-white shadow-xs" />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between gap-4 py-1">
-            <div className="min-w-0">
-              <p className="text-[16px] font-medium text-[#15172B] dark:text-[#F4F5F7]">
-                {dict.alertNotificationsLabel}
-              </p>
-              <p className="text-[14px] text-[#626675] dark:text-[#9CA3AF]">
-                {dict.alertNotificationsHint}
-              </p>
-            </div>
-            {notificationPermission === 'granted' ? (
-              <span className="text-[14px] font-semibold text-[#16843B] dark:text-[#4ADE80] shrink-0">
-                {dict.notificationsEnabled}
-              </span>
-            ) : notificationPermission === 'denied' ? (
-              <span className="text-[14px] text-[#626675] dark:text-[#9CA3AF] shrink-0">
-                {dict.notificationsBlocked}
-              </span>
-            ) : notificationPermission === 'unsupported' ? (
-              <span className="text-[14px] text-[#626675] dark:text-[#9CA3AF] shrink-0">
-                {dict.notificationsUnsupported}
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={onRequestNotifications}
-                className="min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[#15172B] dark:text-[#F4F5F7] text-[14px] font-semibold inline-flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors shrink-0"
-              >
-                <Bell className="w-4 h-4" />
-                <span>{dict.enableNotifications}</span>
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenNearbyAlerts}
-            className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] bg-[#F9FAFB] dark:bg-[#1D2227] flex items-center justify-between text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors duration-150"
-          >
-            <span>{dict.viewNearbyAlerts}</span>
-            <span className="inline-flex items-center gap-2 text-[#626675] dark:text-[#9CA3AF]">
-              <span className="tabular-nums">{nearbyAlertsCount}</span>
-              <ChevronRight className="w-5 h-5" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenWalkieTalkie}
-            className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] bg-[#F9FAFB] dark:bg-[#1D2227] flex items-center justify-between text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors duration-150"
-          >
-            <span>{dict.walkieButtonLabel}</span>
-            <span
-              className={`inline-flex items-center gap-2 tabular-nums ${
-                walkieEnabled
-                  ? 'text-[#16843B] dark:text-[#4ADE80]'
-                  : 'text-[#626675] dark:text-[#9CA3AF]'
-              }`}
-            >
-              {walkieEnabled && <span>{walkiePeersCount}</span>}
-              <ChevronRight className="w-5 h-5" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenHistory}
-            className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] bg-[#F9FAFB] dark:bg-[#1D2227] flex items-center justify-between text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors duration-150"
-          >
-            <span>{dict.viewEmergencyHistory}</span>
-            <ChevronRight className="w-5 h-5 text-[#626675] dark:text-[#9CA3AF]" />
-          </button>
-
-          {isChairman && (
-            <button
-              type="button"
-              onClick={onOpenChairmanMetrics}
-              className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] bg-[#F9FAFB] dark:bg-[#1D2227] flex items-center justify-between text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors duration-150"
-            >
-              <span>{dict.openChairmanMetrics}</span>
-              <ChevronRight className="w-5 h-5 text-[#626675] dark:text-[#9CA3AF]" />
-            </button>
-          )}
-        </section>
-
-        <hr className="border-t border-[#E5E7EB] dark:border-[#262C34]" />
-
-        {/* Local Practice Drill */}
-        <section className="space-y-2.5">
-          <h2 className="text-[16px] font-bold text-[#15172B] dark:text-[#F4F5F7]">
-            {dict.practiceDrillTitle}
-          </h2>
-          <p className="text-[14px] text-[#626675] dark:text-[#9CA3AF]">
-            {dict.practiceDrillHint}
-          </p>
-          <button
-            type="button"
-            onClick={onStartPracticeDrill}
-            className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-          >
-            {dict.startPracticeDrill}
-          </button>
-        </section>
-
-        <hr className="border-t border-[#E5E7EB] dark:border-[#262C34]" />
-
-        {/* Local Stage Chairman Quick-Dial */}
-        <section className="space-y-3">
-          <h2 className="text-[16px] font-bold text-[#15172B] dark:text-[#F4F5F7]">
-            {dict.stageChairmanSectionTitle}
-          </h2>
-
-          {localChairman ? (
-            <div className="space-y-2.5">
-              <p className="text-[14px] text-[#626675] dark:text-[#9CA3AF]">
-                {[
-                  localChairman.name,
-                  localChairman.stage || null,
-                  typeof localChairman.distanceKm === 'number'
-                    ? dict.awayLabel(localChairman.distanceKm.toFixed(2))
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-              <a
-                href={formatTelHref(localChairman.phone)}
-                className="w-full min-h-[48px] px-4 rounded-xl bg-[#D71920] hover:bg-[#B8141A] text-white text-[16px] font-semibold inline-flex items-center justify-center gap-2 transition-colors duration-150"
-              >
-                <Phone className="w-4 h-4 shrink-0" />
-                <span>{dict.callStageChairman}</span>
-              </a>
-            </div>
-          ) : (
-            <p className="text-[14px] text-[#626675] dark:text-[#9CA3AF]">
-              {dict.noChairmanRegistered}
-            </p>
-          )}
-        </section>
+        <details className="rounded-xl bg-boda-surface p-4 dark:bg-boda-surface-dark">
+          <summary className="min-h-8 cursor-pointer font-bold">{dict.setupLaterTitle}</summary>
+          <ul className="mt-2 list-disc space-y-2 pl-5 text-boda-muted dark:text-boda-muted-light">
+            <li><a className="underline" href="#my-details">{dict.setupLaterDetails}</a></li>
+            <li><a className="underline" href="#help-nearby">{dict.setupLaterNotifications}</a></li>
+            <li><a className="underline" href="#app-preferences">{dict.setupLaterInstall}</a></li>
+          </ul>
+        </details>
 
         <hr className="border-t border-[#E5E7EB] dark:border-[#262C34]" />
 
         {/* Rider Details */}
-        <section>
-          <h2 className="text-[16px] font-bold text-[#15172B] dark:text-[#F4F5F7] mb-4">
-            {dict.profileSectionTitle}
+        <section id="my-details" className="scroll-mt-4">
+          <h2 className="text-xl font-bold text-boda-ink dark:text-boda-ink-light mb-4">
+            {dict.settingsMyDetails}
           </h2>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form id="rider-details-form" onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label
                 htmlFor="rider-name"
-                className="block text-[14px] font-semibold text-[#15172B] dark:text-[#F4F5F7] mb-1.5"
+                className="block text-[14px] font-semibold text-boda-ink dark:text-boda-ink-light mb-1.5"
               >
                 {dict.fullNameLabel}
               </label>
@@ -383,14 +156,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
                 required
-                className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[16px] text-[#15172B] dark:text-[#F4F5F7] focus:outline-none focus:border-[#15172B] dark:focus:border-[#F4F5F7]"
+                className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-boda-surface-dark text-[16px] text-boda-ink dark:text-boda-ink-light focus:outline-none focus:border-[#15172B] dark:focus:border-[#F4F5F7]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="rider-phone"
-                className="block text-[14px] font-semibold text-[#15172B] dark:text-[#F4F5F7] mb-1.5"
+                className="block text-[14px] font-semibold text-boda-ink dark:text-boda-ink-light mb-1.5"
               >
                 {dict.phoneLabel}
               </label>
@@ -401,14 +174,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 value={phoneInput}
                 onChange={(e) => setPhoneInput(e.target.value)}
                 required
-                className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[16px] text-[#15172B] dark:text-[#F4F5F7] focus:outline-none focus:border-[#15172B] dark:focus:border-[#F4F5F7]"
+                className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-boda-surface-dark text-[16px] text-boda-ink dark:text-boda-ink-light focus:outline-none focus:border-[#15172B] dark:focus:border-[#F4F5F7]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="rider-stage-select"
-                className="block text-[14px] font-semibold text-[#15172B] dark:text-[#F4F5F7] mb-1.5"
+                className="block text-[14px] font-semibold text-boda-ink dark:text-boda-ink-light mb-1.5"
               >
                 {dict.stageLabel}
               </label>
@@ -425,7 +198,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setStageInput(val);
                   }
                 }}
-                className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[16px] text-[#15172B] dark:text-[#F4F5F7] focus:outline-none focus:border-[#15172B] dark:focus:border-[#F4F5F7]"
+                className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-boda-surface-dark text-[16px] text-boda-ink dark:text-boda-ink-light focus:outline-none focus:border-[#15172B] dark:focus:border-[#F4F5F7]"
               >
                 <option value="">{dict.stageNoneOption}</option>
                 {RUIRU_STAGE_PRESETS.map((preset) => (
@@ -444,7 +217,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   value={stageInput}
                   onChange={(e) => setStageInput(e.target.value)}
                   placeholder={dict.stageCustomPlaceholder}
-                  className="mt-2 w-full min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[16px] text-[#15172B] dark:text-[#F4F5F7] focus:outline-none focus:border-[#15172B] dark:focus:border-[#F4F5F7]"
+                  className="mt-2 w-full min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-boda-surface-dark text-[16px] text-boda-ink dark:text-boda-ink-light focus:outline-none focus:border-[#15172B] dark:focus:border-[#F4F5F7]"
                 />
               )}
             </div>
@@ -452,7 +225,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div>
               <label
                 htmlFor="trusted-phone"
-                className="block text-[14px] font-semibold text-[#15172B] dark:text-[#F4F5F7] mb-1.5"
+                className="block text-[14px] font-semibold text-boda-ink dark:text-boda-ink-light mb-1.5"
               >
                 {dict.trustedContactLabel}
               </label>
@@ -463,41 +236,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 value={trustedPhone}
                 onChange={(e) => setTrustedPhone(e.target.value)}
                 placeholder={dict.trustedContactPlaceholder}
-                className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[16px] text-[#15172B] dark:text-[#F4F5F7] focus:outline-none focus:border-[#15172B] dark:focus:border-[#F4F5F7]"
+                className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-boda-surface-dark text-[16px] text-boda-ink dark:text-boda-ink-light focus:outline-none focus:border-[#15172B] dark:focus:border-[#F4F5F7]"
               />
             </div>
 
-            <div className="flex items-center justify-between gap-4 py-1">
-              <div className="min-w-0">
-                <p className="text-[16px] font-medium text-[#15172B] dark:text-[#F4F5F7]">
-                  {dict.registerAsChairman}
-                </p>
-                <p className="text-[14px] text-[#626675] dark:text-[#9CA3AF]">
-                  {dict.registerAsChairmanHint}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={isChairman}
-                onClick={() => setIsChairman(!isChairman)}
-                className={`min-h-[48px] min-w-[60px] px-1 flex items-center rounded-full transition-colors duration-150 shrink-0 ${
-                  isChairman
-                    ? 'bg-[#16843B] justify-end'
-                    : 'bg-[#D1D5DB] dark:bg-[#374151] justify-start'
-                }`}
-              >
-                <span className="w-7 h-7 rounded-full bg-white shadow-xs" />
-              </button>
-            </div>
-
             {saveMessage && (
-              <p className="text-[14px] font-semibold text-[#16843B] dark:text-[#4ADE80]">
+              <p role="status" className="text-[14px] font-semibold text-[#16843B] dark:text-[#4ADE80]">
                 {saveMessage}
               </p>
             )}
             {saveError && (
-              <p className="text-[14px] font-semibold text-[#D71920]">
+              <p role="alert" className="text-[14px] font-semibold text-boda-ink dark:text-boda-ink-light">
                 {saveError}
               </p>
             )}
@@ -505,11 +254,278 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="submit"
               disabled={saving}
-              className="w-full min-h-[48px] rounded-xl bg-[#15172B] dark:bg-[#F4F5F7] text-white dark:text-[#15172B] text-[16px] font-semibold hover:opacity-90 transition-opacity disabled:opacity-60"
+              className="w-full min-h-[48px] rounded-xl bg-[#15172B] dark:bg-boda-surface text-white dark:text-boda-ink text-[16px] font-semibold hover:opacity-90 transition-opacity disabled:opacity-60"
             >
               {dict.saveProfile}
             </button>
           </form>
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] bg-boda-surface dark:bg-boda-surface-dark flex items-center justify-between text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors duration-150"
+          >
+            <span>{dict.viewEmergencyHistory}</span>
+            <ChevronRight className="w-5 h-5 text-boda-muted dark:text-boda-muted-light" />
+          </button>
+
+        </section>
+
+        <hr className="border-t border-[#E5E7EB] dark:border-[#262C34]" />
+
+        {/* Community Response */}
+        <section id="help-nearby" className="space-y-3 scroll-mt-4">
+          <h2 className="text-xl font-bold text-boda-ink dark:text-boda-ink-light">
+            {dict.settingsHelpNearby}
+          </h2>
+
+          <div className="flex items-center justify-between gap-4 py-1">
+            <div className="min-w-0">
+              <p className="text-[16px] font-medium text-boda-ink dark:text-boda-ink-light">
+                {dict.availableToHelp}
+              </p>
+              <p className="text-[14px] text-boda-muted dark:text-boda-muted-light">
+                {dict.availableToHelpHint}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isAvailable}
+              aria-label={dict.availableToHelp}
+              onClick={() => onToggleAvailable(!isAvailable)}
+              className={`min-h-[48px] min-w-[60px] px-1 flex items-center rounded-full transition-colors duration-150 shrink-0 ${
+                isAvailable
+                  ? 'bg-boda-success justify-end'
+                  : 'bg-[#D1D5DB] dark:bg-[#374151] justify-start'
+              }`}
+            >
+              <span className="w-7 h-7 rounded-full bg-white shadow-xs" />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 py-1">
+            <div className="min-w-0">
+              <p className="text-[16px] font-medium text-boda-ink dark:text-boda-ink-light">
+                {dict.alertNotificationsLabel}
+              </p>
+              <p className="text-[14px] text-boda-muted dark:text-boda-muted-light">
+                {dict.alertNotificationsHint}
+              </p>
+            </div>
+            {notificationPermission === 'granted' ? (
+              <span className="text-[14px] font-semibold text-[#16843B] dark:text-[#4ADE80] shrink-0">
+                {dict.notificationsEnabled}
+              </span>
+            ) : notificationPermission === 'denied' ? (
+              <span className="text-[14px] text-boda-muted dark:text-boda-muted-light shrink-0">
+                {dict.notificationsBlocked}
+              </span>
+            ) : notificationPermission === 'unsupported' ? (
+              <span className="text-[14px] text-boda-muted dark:text-boda-muted-light shrink-0">
+                {dict.notificationsUnsupported}
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={onRequestNotifications}
+                className="min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-boda-surface-dark text-boda-ink dark:text-boda-ink-light text-[14px] font-semibold inline-flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors shrink-0"
+              >
+                <Bell className="w-4 h-4" />
+                <span>{dict.enableNotifications}</span>
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenNearbyAlerts}
+            className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] bg-boda-surface dark:bg-boda-surface-dark flex items-center justify-between text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors duration-150"
+          >
+            <span>{dict.viewNearbyAlerts}</span>
+            <span className="inline-flex items-center gap-2 text-boda-muted dark:text-boda-muted-light">
+              <span className="tabular-nums">{nearbyAlertsCount}</span>
+              <ChevronRight className="w-5 h-5" />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenWalkieTalkie}
+            className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] bg-boda-surface dark:bg-boda-surface-dark flex items-center justify-between text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors duration-150"
+          >
+            <span>{dict.walkieButtonLabel}</span>
+            <span
+              className={`inline-flex items-center gap-2 tabular-nums ${
+                walkieEnabled
+                  ? 'text-[#16843B] dark:text-[#4ADE80]'
+                  : 'text-boda-muted dark:text-boda-muted-light'
+              }`}
+            >
+              {walkieEnabled && <span>{walkiePeersCount}</span>}
+              <ChevronRight className="w-5 h-5" />
+            </span>
+          </button>
+
+        </section>
+
+        <hr className="border-t border-[#E5E7EB] dark:border-[#262C34]" />
+
+        {/* Local Practice Drill */}
+        <section className="space-y-2.5">
+          <h2 className="text-xl font-bold text-boda-ink dark:text-boda-ink-light">
+            {dict.practiceDrillTitle}
+          </h2>
+          <p className="text-[14px] text-boda-muted dark:text-boda-muted-light">
+            {dict.practiceDrillHint}
+          </p>
+          <button
+            type="button"
+            onClick={onStartPracticeDrill}
+            className="w-full min-h-[48px] px-4 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-boda-surface-dark text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+          >
+            {dict.startPracticeDrill}
+          </button>
+        </section>
+
+        <hr className="border-t border-[#E5E7EB] dark:border-[#262C34]" />
+
+        {/* Language & Appearance */}
+        <section id="app-preferences" className="space-y-4 scroll-mt-4">
+          <h2 className="text-xl font-bold">{dict.settingsPreferences}</h2>
+          <div>
+            <p className="text-[14px] font-semibold text-boda-ink dark:text-boda-ink-light mb-2">
+              {dict.languageLabel}
+            </p>
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-boda-surface dark:bg-boda-surface-dark">
+              <button
+                type="button"
+                onClick={() => onChangeLang('en')}
+                className={`min-h-[48px] rounded-lg text-[16px] font-semibold transition-colors duration-150 ${
+                  lang === 'en'
+                    ? 'bg-white dark:bg-[#2A3038] text-boda-ink dark:text-white shadow-xs'
+                    : 'text-boda-muted dark:text-boda-muted-light'
+                }`}
+              >
+                English
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeLang('sw')}
+                className={`min-h-[48px] rounded-lg text-[16px] font-semibold transition-colors duration-150 ${
+                  lang === 'sw'
+                    ? 'bg-white dark:bg-[#2A3038] text-boda-ink dark:text-white shadow-xs'
+                    : 'text-boda-muted dark:text-boda-muted-light'
+                }`}
+              >
+                Kiswahili
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <p className="text-[14px] font-semibold text-boda-ink dark:text-boda-ink-light mb-2">
+              {dict.themeLabel}
+            </p>
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-boda-surface dark:bg-boda-surface-dark">
+              <button
+                type="button"
+                onClick={() => onChangeTheme(false)}
+                className={`min-h-[48px] rounded-lg text-[16px] font-semibold transition-colors duration-150 ${
+                  !isDark
+                    ? 'bg-white dark:bg-[#2A3038] text-boda-ink dark:text-white shadow-xs'
+                    : 'text-boda-muted dark:text-boda-muted-light'
+                }`}
+              >
+                {dict.lightMode}
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeTheme(true)}
+                className={`min-h-[48px] rounded-lg text-[16px] font-semibold transition-colors duration-150 ${
+                  isDark
+                    ? 'bg-white dark:bg-[#2A3038] text-boda-ink dark:text-white shadow-xs'
+                    : 'text-boda-muted dark:text-boda-muted-light'
+                }`}
+              >
+                {dict.darkMode}
+              </button>
+            </div>
+          </div>
+
+          <PWAInstallButton dict={dict} />
+        </section>
+
+        <hr className="border-t border-[#E5E7EB] dark:border-[#262C34]" />
+
+        {/* Local Stage Chairman Quick-Dial */}
+        <section className="space-y-3">
+          <h2 className="text-xl font-bold text-boda-ink dark:text-boda-ink-light">
+            {dict.stageChairmanSectionTitle}
+          </h2>
+
+          {localChairman ? (
+            <div className="space-y-2.5">
+              <p className="text-[14px] text-boda-muted dark:text-boda-muted-light">
+                {[
+                  localChairman.name,
+                  localChairman.stage || null,
+                  typeof localChairman.distanceKm === 'number'
+                    ? dict.awayLabel(localChairman.distanceKm.toFixed(2))
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              <a
+                href={formatTelHref(localChairman.phone)}
+                className="w-full min-h-[48px] px-4 rounded-xl bg-boda-sos hover:bg-[#B8141A] text-white text-[16px] font-semibold inline-flex items-center justify-center gap-2 transition-colors duration-150"
+              >
+                <Phone className="w-4 h-4 shrink-0" />
+                <span>{dict.callStageChairman}</span>
+              </a>
+            </div>
+          ) : (
+            <p className="text-[14px] text-boda-muted dark:text-boda-muted-light">
+              {dict.noChairmanRegistered}
+            </p>
+          )}
+            <div className="flex items-center justify-between gap-4 py-1">
+              <div className="min-w-0">
+                <p className="text-[16px] font-medium text-boda-ink dark:text-boda-ink-light">
+                  {dict.registerAsChairman}
+                </p>
+                <p className="text-[14px] text-boda-muted dark:text-boda-muted-light">
+                  {dict.registerAsChairmanHint}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isChairman}
+                aria-label={dict.registerAsChairman}
+                onClick={() => setIsChairman(!isChairman)}
+                className={`min-h-[48px] min-w-[60px] px-1 flex items-center rounded-full transition-colors duration-150 shrink-0 ${
+                  isChairman
+                    ? 'bg-boda-success justify-end'
+                    : 'bg-[#D1D5DB] dark:bg-[#374151] justify-start'
+                }`}
+              >
+                <span className="w-7 h-7 rounded-full bg-white shadow-xs" />
+              </button>
+            </div>
+
+          <button type="submit" form="rider-details-form" disabled={saving}
+            className="min-h-12 w-full rounded-xl border border-[#D1D5DB] font-semibold dark:border-[#343B46]">{dict.saveProfile}</button>
+          {isChairman && (
+            <button
+              type="button"
+              onClick={onOpenChairmanMetrics}
+              className="w-full min-h-[48px] px-4 rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] bg-boda-surface dark:bg-boda-surface-dark flex items-center justify-between text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light hover:bg-[#F3F4F6] dark:hover:bg-[#242A30] transition-colors duration-150"
+            >
+              <span>{dict.openChairmanMetrics}</span>
+              <ChevronRight className="w-5 h-5 text-boda-muted dark:text-boda-muted-light" />
+            </button>
+          )}
         </section>
 
         <hr className="border-t border-[#E5E7EB] dark:border-[#262C34]" />
@@ -518,7 +534,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <button
           type="button"
           onClick={onLogout}
-          className="w-full min-h-[48px] rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] text-[#D71920] text-[16px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#D71920]/5 transition-colors"
+          className="w-full min-h-[48px] rounded-xl border border-[#E5E7EB] dark:border-[#2A3038] text-[#D71920] text-[16px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-boda-sos/5 transition-colors"
         >
           <LogOut className="w-4 h-4" />
           <span>{dict.signOut}</span>

@@ -62,17 +62,17 @@ export const WalkieTalkieView: React.FC<WalkieTalkieViewProps> = ({
         <button
           type="button"
           onClick={onBack}
-          className="min-h-[48px] -ml-2 px-2 inline-flex items-center gap-1.5 text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] hover:opacity-75 transition-opacity"
+          className="min-h-[48px] -ml-2 px-2 inline-flex items-center gap-1.5 text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light hover:opacity-75 transition-opacity"
         >
           <ArrowLeft className="w-5 h-5" />
-          <span>{dict.backToSos}</span>
+          <span>{dict.backToSettings}</span>
         </button>
 
         {isEnabled && (
           <button
             type="button"
             onClick={onToggleSpeakerMute}
-            className="min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-[#1D2227] text-[#15172B] dark:text-[#F4F5F7] text-[14px] font-semibold inline-flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+            className="min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#2E353E] bg-white dark:bg-boda-surface-dark text-boda-ink dark:text-boda-ink-light text-[14px] font-semibold inline-flex items-center gap-1.5 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
           >
             {isSpeakerMuted ? (
               <VolumeX className="w-4 h-4 text-[#D71920]" />
@@ -86,20 +86,20 @@ export const WalkieTalkieView: React.FC<WalkieTalkieViewProps> = ({
         )}
       </div>
 
-      <h1 className="text-[24px] font-bold text-[#15172B] dark:text-[#F4F5F7] text-balance">
+      <h1 className="text-[26px] font-bold text-boda-ink dark:text-boda-ink-light text-balance">
         {dict.walkieTitle}
       </h1>
-      <p className="text-[15px] text-[#626675] dark:text-[#9CA3AF] mt-1 mb-5">
+      <p className="text-[15px] text-boda-muted dark:text-boda-muted-light mt-1 mb-5">
         {dict.walkieSubtitle}
       </p>
 
       {/* Channel On/Off Switch */}
-      <div className="p-4 rounded-2xl border border-[#E5E7EB] dark:border-[#2A3038] bg-[#F9FAFB] dark:bg-[#1D2227] flex items-center justify-between gap-4 mb-5">
+      <div className="p-4 rounded-2xl border border-[#E5E7EB] dark:border-[#2A3038] bg-boda-surface dark:bg-boda-surface-dark flex items-center justify-between gap-4 mb-5">
         <div className="min-w-0">
-          <p className="text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7]">
+          <p className="text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light">
             {dict.walkieToggleLabel}
           </p>
-          <p className="text-[13px] text-[#626675] dark:text-[#9CA3AF] mt-0.5">
+          <p className="text-[13px] text-boda-muted dark:text-boda-muted-light mt-0.5">
             {dict.walkieToggleHint}
           </p>
         </div>
@@ -110,7 +110,7 @@ export const WalkieTalkieView: React.FC<WalkieTalkieViewProps> = ({
           onClick={onToggleEnabled}
           className={`min-h-[48px] min-w-[60px] px-1 flex items-center rounded-full transition-colors duration-150 shrink-0 ${
             isEnabled
-              ? 'bg-[#16843B] justify-end'
+              ? 'bg-boda-success justify-end'
               : 'bg-[#D1D5DB] dark:bg-[#374151] justify-start'
           }`}
         >
@@ -120,7 +120,7 @@ export const WalkieTalkieView: React.FC<WalkieTalkieViewProps> = ({
 
       {/* Live Status & Active Speaker Banner */}
       <div className="mb-6 space-y-2 text-center">
-        <p className="text-[15px] font-semibold text-[#15172B] dark:text-[#F4F5F7] tabular-nums">
+        <p className="text-[15px] font-semibold text-boda-ink dark:text-boda-ink-light tabular-nums">
           {statusCopy}
         </p>
 
@@ -179,8 +179,8 @@ export const WalkieTalkieView: React.FC<WalkieTalkieViewProps> = ({
             disabled={isOpenMic}
             className={`w-36 h-36 rounded-full flex flex-col items-center justify-center gap-2 select-none touch-none transition-transform duration-150 ${
               isTransmitting
-                ? 'bg-[#D71920] text-white scale-[0.97]'
-                : 'bg-[#15172B] dark:bg-[#F4F5F7] text-white dark:text-[#15172B] hover:opacity-95'
+                ? 'bg-boda-sos text-white scale-[0.97]'
+                : 'bg-[#15172B] dark:bg-boda-surface text-white dark:text-boda-ink hover:opacity-95'
             } ${isOpenMic ? 'opacity-60 cursor-default' : 'cursor-pointer'}`}
           >
             {isTransmitting ? (
@@ -196,7 +196,7 @@ export const WalkieTalkieView: React.FC<WalkieTalkieViewProps> = ({
           {/* Compositor-only live audio input meter */}
           <div className="w-48 h-1.5 rounded-full bg-[#E5E7EB] dark:bg-[#2A3038] overflow-hidden">
             <div
-              className="h-full w-full bg-[#D71920] origin-left transition-transform duration-75"
+              className="h-full w-full bg-boda-sos origin-left transition-transform duration-75"
               style={{
                 transform: `scaleX(${isTransmitting ? Math.max(0.06, micLevel) : 0})`,
               }}
@@ -208,8 +208,8 @@ export const WalkieTalkieView: React.FC<WalkieTalkieViewProps> = ({
             onClick={onToggleOpenMic}
             className={`w-full min-h-[48px] px-4 rounded-xl border text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
               isOpenMic
-                ? 'bg-[#D71920] border-[#D71920] text-white'
-                : 'bg-white dark:bg-[#1D2227] border-[#D1D5DB] dark:border-[#2E353E] text-[#15172B] dark:text-[#F4F5F7] hover:bg-black/5 dark:hover:bg-white/5'
+                ? 'bg-boda-sos border-[#D71920] text-white'
+                : 'bg-white dark:bg-boda-surface-dark border-[#D1D5DB] dark:border-[#2E353E] text-boda-ink dark:text-boda-ink-light hover:bg-black/5 dark:hover:bg-white/5'
             }`}
           >
             {isOpenMic ? (
@@ -227,7 +227,7 @@ export const WalkieTalkieView: React.FC<WalkieTalkieViewProps> = ({
       {/* Nearby Active Listeners List */}
       {isEnabled && peers.length > 0 && (
         <section className="pt-2">
-          <h2 className="text-[15px] font-bold text-[#15172B] dark:text-[#F4F5F7] mb-2">
+          <h2 className="text-[15px] font-bold text-boda-ink dark:text-boda-ink-light mb-2">
             {dict.walkieNearbyListTitle}
           </h2>
           <ul className="divide-y divide-[#E5E7EB] dark:divide-[#262C34] border-t border-b border-[#E5E7EB] dark:border-[#262C34]">
@@ -237,10 +237,10 @@ export const WalkieTalkieView: React.FC<WalkieTalkieViewProps> = ({
                 className="py-3 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
-                  <p className="text-[15px] font-semibold text-[#15172B] dark:text-[#F4F5F7] truncate">
+                  <p className="text-[15px] font-semibold text-boda-ink dark:text-boda-ink-light truncate">
                     {peer.name}
                   </p>
-                  <p className="text-[13px] text-[#626675] dark:text-[#9CA3AF] truncate tabular-nums">
+                  <p className="text-[13px] text-boda-muted dark:text-boda-muted-light truncate tabular-nums">
                     {[
                       peer.stage || null,
                       dict.awayLabel(peer.distanceKm.toFixed(1)),

@@ -40,7 +40,7 @@ export const Header: React.FC<HeaderProps> = ({
         type="button"
         onClick={onSettingsClick}
         aria-label={settingsAriaLabel}
-        className="min-h-[48px] min-w-[48px] -mr-2 flex items-center justify-center rounded-xl text-[#15172B] dark:text-[#F4F5F7] hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D71920] transition-colors duration-150"
+        className="min-h-[48px] min-w-[48px] -mr-2 flex items-center justify-center rounded-xl text-boda-ink dark:text-boda-ink-light hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D71920] transition-colors duration-150"
       >
         {isSettingsOpen ? (
           <X className="w-6 h-6 stroke-[1.75]" />

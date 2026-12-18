@@ -13,7 +13,6 @@ interface EmergencyCircleProps {
   state: EmergencyVisualState;
   onTriggerSos?: () => void;
   disabled?: boolean;
-  disablePulse?: boolean;
   sosAriaLabel: string;
 }
 
@@ -58,17 +57,16 @@ export const EmergencyCircle: React.FC<EmergencyCircleProps> = ({
   state,
   onTriggerSos,
   disabled = false,
-  disablePulse = false,
   sosAriaLabel,
 }) => {
   let outerRingClass = 'bg-[#FCE8E9] dark:bg-[#2E1416]';
   let innerRingClass = 'bg-[#F7C6C8] dark:bg-[#4A1A1D]';
-  let coreCircleClass = 'bg-[#D71920] text-white';
+  let coreCircleClass = 'bg-boda-sos text-white';
 
   if (state === 'failed') {
     outerRingClass = 'bg-[#F3F4F6] dark:bg-[#23272D]';
     innerRingClass = 'bg-[#E5E7EB] dark:bg-[#2F353D]';
-    coreCircleClass = 'bg-[#D71920] text-white';
+    coreCircleClass = 'bg-boda-sos text-white';
   } else if (state === 'on_the_way') {
     outerRingClass = 'bg-[#FDF2F2] dark:bg-[#281517]';
     innerRingClass = 'bg-[#FBE2E3] dark:bg-[#3A1C1F]';
@@ -79,29 +77,17 @@ export const EmergencyCircle: React.FC<EmergencyCircleProps> = ({
     coreCircleClass = 'bg-[#9EE6B2] dark:bg-[#235A38] text-white';
   }
 
-  const isWaitingActive = !disablePulse && (state === 'sending' || state === 'active');
-
   return (
     <div className="relative w-[224px] h-[224px] flex items-center justify-center">
-      <div
-        className={`absolute inset-0 rounded-full ${outerRingClass} ${
-          isWaitingActive ? 'animate-sos-pulse' : ''
-        }`}
-        aria-hidden="true"
-      />
-      <div
-        className={`absolute w-[184px] h-[184px] rounded-full ${innerRingClass} ${
-          isWaitingActive ? 'animate-sos-pulse-delayed' : ''
-        }`}
-        aria-hidden="true"
-      />
+      <div className={`absolute inset-0 rounded-full ${outerRingClass}`} aria-hidden="true" />
+      <div className={`absolute size-[184px] rounded-full ${innerRingClass}`} aria-hidden="true" />
       {state === 'ready' ? (
         <button
           type="button"
           onClick={onTriggerSos}
           disabled={disabled}
           aria-label={sosAriaLabel}
-          className="relative z-10 w-[144px] h-[144px] rounded-full flex items-center justify-center cursor-pointer bg-[#D71920] hover:bg-[#BE151B] active:bg-[#A61217] text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D71920] transition-colors duration-150"
+          className="relative z-10 w-[144px] h-[144px] rounded-full flex items-center justify-center cursor-pointer bg-boda-sos hover:bg-[#BE151B] active:bg-[#A61217] text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D71920] transition-colors duration-150"
         >
           <span className="text-[28px] font-bold tracking-[0.06em] leading-none">
             SOS

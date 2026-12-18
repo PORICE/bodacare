@@ -14,6 +14,7 @@ import {
 import { Navigation } from 'lucide-react';
 import { Language, Translations } from '../translations';
 import { formatAlertAge, getGoogleMapsDirectionsUrl } from '../utils/geo';
+import { MAPS_API_KEY } from '../utils/maps';
 import type { IncidentItem } from './IncomingAlertsView';
 
 export interface VisibleIncident extends IncidentItem {
@@ -29,8 +30,6 @@ interface NearbyAlertsMapProps {
   selectedIncidentId: string | null;
   onSelectIncident: (id: string | null) => void;
 }
-
-const MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) || '';
 
 const RadiusCircleOverlay: React.FC<{ userLat: number; userLng: number }> = ({
   userLat,
@@ -126,16 +125,16 @@ const AlertMarkerWithInfoWindow: React.FC<{
 
       {isSelected && marker && (
         <InfoWindow anchor={marker} onCloseClick={onClose} maxWidth={240}>
-          <div className="text-[#15172B] space-y-1 py-0.5 pr-1 font-sans">
+          <div className="text-boda-ink space-y-1 py-0.5 pr-1 font-sans">
             <p className="text-[14px] font-bold">
               {dict.awayLabel(incident.distanceKm.toFixed(1))}
               {ageText ? (
-                <span className="font-normal text-[#626675]"> · {ageText}</span>
+                <span className="font-normal text-boda-muted"> · {ageText}</span>
               ) : null}
             </p>
             <p
               className={`text-[12px] font-semibold ${
-                comingCount > 0 ? 'text-[#16843B]' : 'text-[#626675]'
+                comingCount > 0 ? 'text-[#16843B]' : 'text-boda-muted'
               }`}
             >
               {dict.helpersComingShort(comingCount)}
@@ -146,10 +145,10 @@ const AlertMarkerWithInfoWindow: React.FC<{
               </p>
             )}
             {incident.stage && (
-              <p className="text-[12px] text-[#626675]">{incident.stage}</p>
+              <p className="text-[12px] text-boda-muted">{incident.stage}</p>
             )}
             {incident.voiceNoteDataUrl && (
-              <p className="text-[12px] font-semibold text-[#15172B]">
+              <p className="text-[12px] font-semibold text-boda-ink">
                 {dict.voiceNoteAttachedShort}
               </p>
             )}
@@ -185,11 +184,11 @@ const MapInner: React.FC<NearbyAlertsMapProps> = ({
     status === APILoadingStatus.AUTH_FAILURE
   ) {
     return (
-      <div className="h-[240px] w-full rounded-2xl border border-[#E5E7EB] dark:border-[#2A3038] bg-[#F9FAFB] dark:bg-[#1D2227] flex flex-col items-center justify-center text-center px-4">
-        <p className="text-[16px] font-bold text-[#15172B] dark:text-[#F4F5F7]">
+      <div className="h-[240px] w-full rounded-2xl border border-[#E5E7EB] dark:border-[#2A3038] bg-boda-surface dark:bg-boda-surface-dark flex flex-col items-center justify-center text-center px-4">
+        <p className="text-[16px] font-bold text-boda-ink dark:text-boda-ink-light">
           {dict.mapUnavailableTitle}
         </p>
-        <p className="text-[14px] text-[#626675] dark:text-[#9CA3AF] mt-1">
+        <p className="text-[14px] text-boda-muted dark:text-boda-muted-light mt-1">
           {dict.mapUnavailableSubtext}
         </p>
       </div>
@@ -248,11 +247,11 @@ const MapInner: React.FC<NearbyAlertsMapProps> = ({
 export const NearbyAlertsMap: React.FC<NearbyAlertsMapProps> = (props) => {
   if (!MAPS_API_KEY) {
     return (
-      <div className="h-[220px] w-full rounded-2xl border border-[#E5E7EB] dark:border-[#2A3038] bg-[#F9FAFB] dark:bg-[#1D2227] flex flex-col items-center justify-center text-center px-4">
-        <p className="text-[16px] font-bold text-[#15172B] dark:text-[#F4F5F7]">
+      <div className="h-[220px] w-full rounded-2xl border border-[#E5E7EB] dark:border-[#2A3038] bg-boda-surface dark:bg-boda-surface-dark flex flex-col items-center justify-center text-center px-4">
+        <p className="text-[16px] font-bold text-boda-ink dark:text-boda-ink-light">
           {props.dict.mapUnavailableTitle}
         </p>
-        <p className="text-[14px] text-[#626675] dark:text-[#9CA3AF] mt-1">
+        <p className="text-[14px] text-boda-muted dark:text-boda-muted-light mt-1">
           {props.dict.mapUnavailableSubtext}
         </p>
       </div>

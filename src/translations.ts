@@ -10,9 +10,50 @@ export interface Translations {
   sosActiveSubtext: string;
   sosNotSent: string;
   sosNotSentSubtext: string;
+  sosUnconfirmed: string;
+  sosUnconfirmedSubtext: string;
+  responseSending: string;
+  responseFailed: string;
+  responseDismissed: string;
+  practiceSimulateCall: string;
+  practiceCallComplete: string;
+  hideAlertMap: string;
+  showAlertMap: string;
+  setupLocationTitle: string;
+  setupLocationHint: string;
+  setupLocationReady: string;
+  setupLocationChecking: string;
+  setupLocationEnable: string;
+  setupLocationLater: string;
+  settingsPreferences: string;
+  settingsHelpNearby: string;
+  settingsMyDetails: string;
+  setupLaterTitle: string;
+  setupLaterDetails: string;
+  setupLaterInstall: string;
+  setupLaterNotifications: string;
+  sosPinSelected: string;
+  practiceDemoLocation: string;
+  practiceOnly: string;
+  practiceFailedHint: string;
+  practiceFinished: string;
+  practiceSimulateFailure: string;
+  sosSharedPin: string;
+  sosPinBadge: string;
+  responseSaved: Record<'coming' | 'withdraw' | 'arrive', string>;
+  sosLocationRequired: string;
+  sosLocationRequiredHint: string;
+  sosUseStage: (stage: string) => string;
+  sosDropPin: string;
+  sosPinHint: string;
+  sosOpenMaps: string;
+  sosPinCoordinates: string;
+  sosUsePin: string;
+  sosEstimatedArrival: (minutes: number) => string;
+  sosEtaLoading: string;
+  sosEtaUnavailable: string;
   locationSharingActive: string;
   liveBadge: string;
-  helpIsOnTheWay: string;
   peopleComing: (count: number) => string;
   helpHasArrived: string;
   helpHasArrivedSubtext: string;
@@ -26,7 +67,6 @@ export interface Translations {
   confirmHelpArrived: string;
   trustedContactSent: string;
   trustedContactFailed: string;
-  noNearbyRespondersNote: string;
 
   // Setup / Auth
   setupTitle: string;
@@ -60,14 +100,12 @@ export interface Translations {
   // Incoming Responder Alerts
   nearbyAlertsTitle: string;
   noActiveAlerts: string;
-  noActiveAlertsSubtext: string;
   awayLabel: (km: string) => string;
   imComing: string;
   withdraw: string;
   cantHelp: string;
   confirmArrival: string;
   getDirections: string;
-  yourActiveAlertNote: string;
   alertCancelledNotice: string;
   locationUnavailableError: string;
 
@@ -146,9 +184,6 @@ export interface Translations {
   quickSetupContinue: string;
 
   // Live Eligible Helpers & GPS Fallback
-  eligibleHelpersNearby: (count: number) => string;
-  gpsStageFallbackNotice: (stage: string) => string;
-  updateStagePinPrompt: string;
 
   // PWA Install & Offline
   installAppTitle: string;
@@ -188,7 +223,6 @@ export interface Translations {
   metricsAllStagesLabel: string;
 
   // Quick Voice Note
-  sosWithVoice: string;
   voiceNoteTitle: string;
   recordVoiceNote: string;
   stopRecording: string;
@@ -222,7 +256,6 @@ export interface Translations {
   walkieMicDenied: string;
   walkieNearbyListTitle: string;
   walkieYouSpeaking: string;
-  walkieBannerOn: (count: number) => string;
 }
 
 export const translations: Record<Language, Translations> = {
@@ -231,16 +264,57 @@ export const translations: Record<Language, Translations> = {
     tapSosHint: 'Tap SOS to alert people within 5 km.',
     sendingSos: 'Sending SOS…',
     sosIsActive: 'SOS is active',
-    sosActiveSubtext: 'Nearby helpers are being notified. Stay where you are if safe.',
+    sosActiveSubtext: 'Waiting for someone to respond.',
     sosNotSent: 'SOS not sent',
+    sosUnconfirmed: 'SOS not yet confirmed',
+    responseSending: "Sending response…",
+    responseFailed: "Response not sent",
+    responseDismissed: 'Response saved. This alert is hidden.',
+    practiceSimulateCall: 'Practise calling 112',
+    practiceCallComplete: 'Practice call complete. No number was dialled.',
+    hideAlertMap: "Hide map",
+    showAlertMap: "Show map",
+    setupLocationTitle: "Location for SOS",
+    setupLocationHint: "Allow location so helpers know where to find you when you send an SOS.",
+    setupLocationReady: "Location is ready.",
+    setupLocationChecking: "Finding your location…",
+    setupLocationEnable: "Allow location access",
+    setupLocationLater: "Location is unavailable. You can continue and choose a pin if you need to send an SOS.",
+    settingsPreferences: "App preferences",
+    settingsHelpNearby: "Help nearby",
+    settingsMyDetails: "My details",
+    setupLaterTitle: "Finish setup later",
+    setupLaterDetails: "Add your stage and a trusted contact",
+    setupLaterInstall: "Install Boda Care",
+    setupLaterNotifications: "Turn on alert notifications",
+    sosPinSelected: "Selected location",
+    practiceDemoLocation: "Demo location",
+    practiceOnly: "Practice only",
+    practiceFailedHint: "In a real emergency, use Call 112 if the SOS does not go through.",
+    practiceFinished: "Practice complete. No location was shared.",
+    practiceSimulateFailure: "Practise a failed send",
+    sosSharedPin: "SOS location shared",
+    sosPinBadge: "PIN",
+    responseSaved: { coming: "You're marked as coming", withdraw: 'Your response was withdrawn', arrive: 'Arrival confirmed' },
+    sosLocationRequired: 'We couldn’t find your location',
+    sosLocationRequiredHint: 'Your SOS hasn’t been sent. Choose where you are, or call 112.',
+    sosUseStage: (stage) => `Use ${stage} and send SOS`,
+    sosDropPin: 'Drop a pin',
+    sosPinHint: 'Tap where you are on the map, or paste the coordinates of your location from Google Maps.',
+    sosOpenMaps: 'Open Google Maps',
+    sosPinCoordinates: 'Pin coordinates',
+    sosUsePin: 'Send SOS with this pin',
+    sosEstimatedArrival: (minutes) => `About ${minutes} min by road`,
+    sosEtaLoading: 'Checking travel time…',
+    sosEtaUnavailable: 'Travel time unavailable',
+    sosUnconfirmedSubtext: 'We haven’t confirmed that your SOS went through. Call 112 if you need help now.',
     sosNotSentSubtext: 'Unable to connect right now. Call 112 immediately or try again.',
     locationSharingActive: 'Location sharing active',
     liveBadge: 'LIVE',
-    helpIsOnTheWay: 'Help is on the way',
     peopleComing: (count: number) =>
       count === 1
-        ? '1 person is coming to help.'
-        : `${count} people are coming to help.`,
+        ? '1 person says they’re coming'
+        : `${count} people say they’re coming`,
     helpHasArrived: 'Help has arrived',
     helpHasArrivedSubtext: 'Location sharing stays active until you end the emergency.',
     emergencyEnded: 'Emergency ended',
@@ -253,7 +327,6 @@ export const translations: Record<Language, Translations> = {
     confirmHelpArrived: 'Confirm help has arrived',
     trustedContactSent: 'Trusted contact notified by SMS.',
     trustedContactFailed: 'Trusted contact SMS could not be sent.',
-    noNearbyRespondersNote: 'No nearby responders have accepted yet. You can call 112 anytime.',
 
     setupTitle: 'Boda Care Africa',
     setupSubtitle: 'Sign in once to set up one-tap SOS alerts in Ruiru.',
@@ -283,15 +356,13 @@ export const translations: Record<Language, Translations> = {
     signOut: 'Sign out',
 
     nearbyAlertsTitle: 'Nearby SOS alerts',
-    noActiveAlerts: 'No active alerts nearby',
-    noActiveAlertsSubtext: 'You will see active emergencies within 5 km here.',
+    noActiveAlerts: 'No nearby SOS alerts right now.',
     awayLabel: (km: string) => `${km} km away`,
     imComing: 'I’m coming',
     withdraw: 'Withdraw',
     cantHelp: 'Can’t help',
     confirmArrival: 'Help has arrived',
     getDirections: 'Directions',
-    yourActiveAlertNote: 'Your active SOS alert',
     alertCancelledNotice: 'This alert was closed.',
     locationUnavailableError: 'Using last known Ruiru location because GPS is unavailable.',
 
@@ -363,19 +434,11 @@ export const translations: Record<Language, Translations> = {
     riderLabel: 'Rider',
 
     quickSetupTitle: 'Set up your rider profile',
-    quickSetupSubtitle:
-      'Enter your phone number and stage once so helpers and your stage chairman can reach you.',
+    quickSetupSubtitle: 'Add your name and phone number so helpers can reach you.',
     quickSetupPhoneError:
       'Enter a valid phone number (for example, +254 712 345 678).',
     quickSetupContinue: 'Save and open SOS',
 
-    eligibleHelpersNearby: (count: number) =>
-      count === 1
-        ? '1 eligible helper active within 5 km'
-        : `${count} eligible helpers active within 5 km`,
-    gpsStageFallbackNotice: (stage: string) =>
-      `GPS unavailable — using ${stage} location.`,
-    updateStagePinPrompt: 'GPS unavailable — select nearest stage',
 
     installAppTitle: 'Add Boda Care to Home Screen',
     installAppHint: 'Launch one-tap SOS faster from your phone home screen',
@@ -396,11 +459,11 @@ export const translations: Record<Language, Translations> = {
     alertExpiredNotice: 'Alert automatically closed after 2 hours.',
     startedAgoLabel: (age: string) => `Sent ${age}`,
 
-    practiceDrillTitle: 'Training & field drills',
-    practiceDrillHint: 'Practice the 5-step SOS flow locally without alerting anyone',
+    practiceDrillTitle: 'Practice',
+    practiceDrillHint: 'Try sending an SOS and handling a failed send without alerting anyone.',
     startPracticeDrill: 'Start practice drill',
-    practiceDrillBanner: 'Practice drill — no real alert sent',
-    exitPracticeDrill: 'Exit drill',
+    practiceDrillBanner: 'Practice only. No real alerts.',
+    exitPracticeDrill: 'Exit practice',
     simulateHelperComing: 'Simulate helper coming',
     simulateHelperArrived: 'Simulate help arrived',
 
@@ -415,7 +478,6 @@ export const translations: Record<Language, Translations> = {
     metricsNoAlertsYet: 'No alerts recorded for this stage yet.',
     metricsAllStagesLabel: 'All Ruiru stages',
 
-    sosWithVoice: 'Send SOS + voice note',
     voiceNoteTitle: 'Voice description (optional)',
     recordVoiceNote: 'Record voice note',
     stopRecording: 'Stop & attach',
@@ -448,34 +510,70 @@ export const translations: Record<Language, Translations> = {
     walkieOpenMicStop: 'Mute open mic',
     walkieSpeakerOn: 'Speaker on',
     walkieSpeakerMuted: 'Speaker muted',
-    walkieSpeakingNow: (name: string, km: string) =>
-      `${name} speaking · ${km} km away`,
+    walkieSpeakingNow: (name, km) => `${name} speaking · ${km} km away`,
     walkieConnecting: 'Connecting to 5 km channel…',
     walkieReconnecting: 'Reconnecting…',
     walkieOffState: 'Turn on the channel to listen and talk with nearby riders.',
     walkieMicDenied: 'Allow microphone permission to talk on the channel.',
     walkieNearbyListTitle: 'On channel within 5 km',
     walkieYouSpeaking: 'You are talking to everyone nearby',
-    walkieBannerOn: (count: number) =>
-      count === 1
-        ? 'Walkie-talkie ON · 1 rider nearby'
-        : `Walkie-talkie ON · ${count} riders nearby`,
   },
   sw: {
     sendEmergencyAlert: 'Omba msaada wa dharura',
     tapSosHint: 'Gusa SOS kuwajulisha watu walio ndani ya kilomita 5.',
     sendingSos: 'Tunatuma arifa ya dharura…',
     sosIsActive: 'Arifa ya dharura imetumwa',
-    sosActiveSubtext: 'Wasaidizi wa karibu wanajulishwa. Kaa ulipo ikiwa ni salama.',
+    sosActiveSubtext: 'Tunasubiri mtu ajibu.',
     sosNotSent: 'Arifa haijatumwa',
+    sosUnconfirmed: 'SOS bado haijathibitishwa',
+    responseSending: "Tunatuma jibu lako…",
+    responseFailed: "Jibu halijatumwa",
+    responseDismissed: 'Jibu limehifadhiwa. Arifa hii imefichwa.',
+    practiceSimulateCall: 'Fanya mazoezi ya kupiga 112',
+    practiceCallComplete: 'Mazoezi yamekamilika. Simu haijapigwa.',
+    hideAlertMap: "Ficha ramani",
+    showAlertMap: "Onyesha ramani",
+    setupLocationTitle: "Eneo lako wakati wa dharura",
+    setupLocationHint: "Ruhusu programu kupata eneo lako ili wasaidizi wajue pa kukupata ukituma SOS.",
+    setupLocationReady: "Eneo lako limepatikana.",
+    setupLocationChecking: "Tunatafuta eneo lako…",
+    setupLocationEnable: "Ruhusu matumizi ya eneo lako",
+    setupLocationLater: "Eneo halijapatikana. Unaweza kuendelea na kuweka alama kwenye ramani ukihitaji kutuma SOS.",
+    settingsPreferences: "Mipangilio ya programu",
+    settingsHelpNearby: "Saidia watu walio karibu",
+    settingsMyDetails: "Taarifa zangu",
+    setupLaterTitle: "Kamilisha mipangilio baadaye",
+    setupLaterDetails: "Ongeza kituo chako na mtu unayemwamini",
+    setupLaterInstall: "Sakinisha Boda Care",
+    setupLaterNotifications: "Washa arifa za dharura",
+    sosPinSelected: "Eneo ulilochagua",
+    practiceDemoLocation: "Eneo la mazoezi",
+    practiceOnly: "Mazoezi tu",
+    practiceFailedHint: "Ikiwa ni dharura na SOS haijatumwa, piga 112.",
+    practiceFinished: "Mazoezi yamekamilika. Eneo lako halijashirikiwa.",
+    practiceSimulateFailure: "Fanya mazoezi ya SOS isipotumwa",
+    sosSharedPin: "Eneo la dharura limeshirikiwa",
+    sosPinBadge: "ALAMA",
+    responseSaved: { coming: 'Mhusika amejulishwa kuwa unakuja', withdraw: 'Umeondoa jibu lako', arrive: 'Imethibitishwa kuwa umefika' },
+    sosLocationRequired: 'Hatukuweza kupata eneo lako',
+    sosLocationRequiredHint: 'Arifa yako haijatumwa. Chagua mahali ulipo au piga 112.',
+    sosUseStage: (stage) => `Tuma SOS ukitumia ${stage}`,
+    sosDropPin: 'Weka alama kwenye ramani',
+    sosPinHint: 'Gusa mahali ulipo kwenye ramani au bandika nambari za eneo lako kutoka Google Maps.',
+    sosOpenMaps: 'Fungua Google Maps',
+    sosPinCoordinates: 'Nambari za eneo',
+    sosUsePin: 'Tuma SOS kwa eneo hili',
+    sosEstimatedArrival: (minutes) => `Takriban dakika ${minutes} kwa barabara`,
+    sosEtaLoading: 'Tunakadiria muda wa safari…',
+    sosEtaUnavailable: 'Muda wa safari haupatikani',
+    sosUnconfirmedSubtext: 'Bado hatujathibitisha kuwa arifa yako imetumwa. Piga 112 ikiwa unahitaji msaada sasa.',
     sosNotSentSubtext: 'Imeshindwa kuunganisha sasa hivi. Piga 112 mara moja au jaribu tena.',
     locationSharingActive: 'Eneo lako linashirikiwa',
     liveBadge: 'MOJA KWA MOJA',
-    helpIsOnTheWay: 'Msaada uko njiani',
     peopleComing: (count: number) => {
-      if (count === 1) return 'Mtu mmoja anakuja kukusaidia.';
-      if (count === 2) return 'Watu wawili wanakuja kukusaidia.';
-      return `Watu ${count} wanakuja kukusaidia.`;
+      if (count === 1) return 'Mtu mmoja amesema anakuja kukusaidia';
+      if (count === 2) return 'Watu wawili wamesema wanakuja kukusaidia';
+      return `Watu ${count} wamesema wanakuja kukusaidia`;
     },
     helpHasArrived: 'Msaada umefika',
     helpHasArrivedSubtext: 'Eneo lako litaendelea kushirikiwa hadi utakapomaliza ombi la dharura.',
@@ -489,7 +587,6 @@ export const translations: Record<Language, Translations> = {
     confirmHelpArrived: 'Thibitisha msaada umefika',
     trustedContactSent: 'Mtu wako wa karibu amejulishwa kwa SMS.',
     trustedContactFailed: 'Ujumbe wa SMS kwa mtu wa karibu haukutumwa.',
-    noNearbyRespondersNote: 'Hakuna msaidizi aliyekubali bado. Unaweza kupiga 112 muda wowote.',
 
     setupTitle: 'Boda Care Africa',
     setupSubtitle: 'Ingia mara moja kuanzisha arifa ya SOS ya mguso mmoja Ruiru.',
@@ -519,15 +616,13 @@ export const translations: Record<Language, Translations> = {
     signOut: 'Ondoka',
 
     nearbyAlertsTitle: 'Arifa za SOS za karibu',
-    noActiveAlerts: 'Hakuna arifa za dharura karibu',
-    noActiveAlertsSubtext: 'Utaona maombi ya dharura ndani ya kilomita 5 hapa.',
+    noActiveAlerts: 'Kwa sasa hakuna arifa za dharura karibu nawe.',
     awayLabel: (km: string) => `Kilomita ${km} kutoka hapa`,
     imComing: 'Nakuja',
     withdraw: 'Ondoa',
     cantHelp: 'Siwezi kusaidia',
     confirmArrival: 'Msaada umefika',
     getDirections: 'Maelekezo ya njia',
-    yourActiveAlertNote: 'Arifa yako ya SOS inayoendelea',
     alertCancelledNotice: 'Arifa hii imefungwa.',
     locationUnavailableError: 'Tunatumia eneo la mwisho la Ruiru kwa sababu GPS haipatikani.',
 
@@ -599,19 +694,11 @@ export const translations: Record<Language, Translations> = {
     riderLabel: 'Dereva',
 
     quickSetupTitle: 'Kamilisha taarifa za dereva',
-    quickSetupSubtitle:
-      'Weka nambari yako ya simu na kituo mara moja ili wasaidizi na mwenyekiti wa kituo waweze kukufikia.',
+    quickSetupSubtitle: 'Andika jina na nambari yako ya simu ili wasaidizi waweze kukupata.',
     quickSetupPhoneError:
       'Weka nambari sahihi ya simu (mfano +254 712 345 678).',
     quickSetupContinue: 'Hifadhi na ufungue SOS',
 
-    eligibleHelpersNearby: (count: number) =>
-      count === 1
-        ? 'Msaidizi 1 anayefaa yuko hai ndani ya km 5'
-        : `Wasaidizi ${count} wanaofaa wako hai ndani ya km 5`,
-    gpsStageFallbackNotice: (stage: string) =>
-      `GPS haipatikani — tunatumia eneo la ${stage}.`,
-    updateStagePinPrompt: 'GPS haipatikani — chagua kituo cha karibu',
 
     installAppTitle: 'Weka Boda Care kwenye Skrini ya Mwanzo',
     installAppHint: 'Fungua SOS ya mguso mmoja haraka kutoka skrini ya simu yako',
@@ -633,9 +720,9 @@ export const translations: Record<Language, Translations> = {
     startedAgoLabel: (age: string) => `Ilitumwa ${age}`,
 
     practiceDrillTitle: 'Mazoezi ya dharura',
-    practiceDrillHint: 'Fanya mazoezi ya hatua 5 za SOS hapa bila kutuma arifa ya kweli',
+    practiceDrillHint: 'Jifunze kutuma SOS na la kufanya isipofanikiwa, bila kutuma arifa ya kweli.',
     startPracticeDrill: 'Anza zoezi la SOS',
-    practiceDrillBanner: 'Zoezi la mafunzo — hakuna arifa iliyotumwa',
+    practiceDrillBanner: 'Mazoezi tu. Hakuna arifa ya kweli.',
     exitPracticeDrill: 'Ondoka kwenye zoezi',
     simulateHelperComing: 'Igiza msaidizi anakuja',
     simulateHelperArrived: 'Igiza msaada umefika',
@@ -651,7 +738,6 @@ export const translations: Record<Language, Translations> = {
     metricsNoAlertsYet: 'Hakuna arifa zilizorekodiwa kwa kituo hiki bado.',
     metricsAllStagesLabel: 'Vituo vyote vya Ruiru',
 
-    sosWithVoice: 'Tuma SOS + ujumbe wa sauti',
     voiceNoteTitle: 'Maelezo ya sauti (si lazima)',
     recordVoiceNote: 'Rekodi sauti',
     stopRecording: 'Simamisha na ambatisha',
@@ -684,17 +770,12 @@ export const translations: Record<Language, Translations> = {
     walkieOpenMicStop: 'Zima maikrofoni',
     walkieSpeakerOn: 'Spika iko wazi',
     walkieSpeakerMuted: 'Spika imenyamazishwa',
-    walkieSpeakingNow: (name: string, km: string) =>
-      `${name} anazungumza · km ${km} kutoka hapa`,
+    walkieSpeakingNow: (name, km) => `${name} anazungumza · km ${km} kutoka hapa`,
     walkieConnecting: 'Inaunganisha kwenye chaneli ya km 5…',
     walkieReconnecting: 'Inaunganisha tena…',
     walkieOffState: 'Washa chaneli ili kusikia na kuzungumza na madereva wa karibu.',
     walkieMicDenied: 'Ruhusu maikrofoni ili uweze kuzungumza kwenye chaneli.',
     walkieNearbyListTitle: 'Walio hewani ndani ya km 5',
     walkieYouSpeaking: 'Unazungumza na wote walio karibu',
-    walkieBannerOn: (count: number) =>
-      count === 1
-        ? 'Redio IKO WAZI · dereva 1 karibu'
-        : `Redio IKO WAZI · madereva ${count} karibu`,
   },
 };

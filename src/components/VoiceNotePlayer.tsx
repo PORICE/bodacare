@@ -67,7 +67,7 @@ export const VoiceNotePlayer: React.FC<VoiceNotePlayerProps> = ({
       <button
         type="button"
         onClick={handleTogglePlay}
-        className="flex-1 min-w-0 min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#343B46] bg-white dark:bg-[#1D2227] text-[#15172B] dark:text-[#F4F5F7] text-[15px] font-semibold inline-flex items-center justify-between gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+        className="flex-1 min-w-0 min-h-[48px] px-3.5 rounded-xl border border-[#D1D5DB] dark:border-[#343B46] bg-white dark:bg-boda-surface-dark text-boda-ink dark:text-boda-ink-light text-[15px] font-semibold inline-flex items-center justify-between gap-2 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
       >
         <span className="inline-flex items-center gap-2 min-w-0">
           {isPlaying ? (
@@ -79,7 +79,7 @@ export const VoiceNotePlayer: React.FC<VoiceNotePlayerProps> = ({
             {isPlaying ? dict.pauseVoiceNote : dict.playVoiceNote}
           </span>
         </span>
-        <span className="inline-flex items-center gap-1.5 text-[13px] text-[#626675] dark:text-[#9CA3AF] tabular-nums shrink-0">
+        <span className="inline-flex items-center gap-1.5 text-[13px] text-boda-muted dark:text-boda-muted-light tabular-nums shrink-0">
           <Volume2 className="w-4 h-4" />
           {formattedDuration && <span>{formattedDuration}</span>}
         </span>
@@ -90,7 +90,7 @@ export const VoiceNotePlayer: React.FC<VoiceNotePlayerProps> = ({
           type="button"
           onClick={onRemove}
           aria-label={dict.removeVoiceNote}
-          className="min-h-[48px] min-w-[48px] px-3 rounded-xl border border-[#D1D5DB] dark:border-[#343B46] bg-white dark:bg-[#1D2227] text-[#626675] dark:text-[#9CA3AF] hover:text-[#D71920] dark:hover:text-[#F87171] inline-flex items-center justify-center transition-colors shrink-0"
+          className="min-h-[48px] min-w-[48px] px-3 rounded-xl border border-[#D1D5DB] dark:border-[#343B46] bg-white dark:bg-boda-surface-dark text-boda-muted dark:text-boda-muted-light hover:text-[#D71920] dark:hover:text-[#F87171] inline-flex items-center justify-center transition-colors shrink-0"
         >
           <Trash2 className="w-4 h-4" />
         </button>

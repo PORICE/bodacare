@@ -13,6 +13,7 @@ export const PracticeDrillView: React.FC<PracticeDrillViewProps> = ({
   onExit,
 }) => {
   const [drillState, setDrillState] = useState<EmergencyVisualState>('ready');
+  const [practisedCall, setPractisedCall] = useState(false);
 
   useEffect(() => {
     if (drillState !== 'sending') return;
@@ -23,7 +24,6 @@ export const PracticeDrillView: React.FC<PracticeDrillViewProps> = ({
   }, [drillState]);
 
   const showLocationBanner =
-    drillState === 'sending' ||
     drillState === 'active' ||
     drillState === 'on_the_way' ||
     drillState === 'arrived';
@@ -33,54 +33,59 @@ export const PracticeDrillView: React.FC<PracticeDrillViewProps> = ({
 
   if (drillState === 'sending') {
     heading = dict.sendingSos;
-    subtext = dict.sosActiveSubtext;
+    subtext = '';
+  } else if (drillState === 'failed') {
+    heading = dict.sosNotSent;
+    subtext = dict.practiceFailedHint;
   } else if (drillState === 'active') {
     heading = dict.sosIsActive;
     subtext = dict.sosActiveSubtext;
   } else if (drillState === 'on_the_way') {
-    heading = dict.helpIsOnTheWay;
-    subtext = dict.peopleComing(2);
+    heading = dict.peopleComing(2);
+    subtext = '';
   } else if (drillState === 'arrived') {
     heading = dict.helpHasArrived;
-    subtext = dict.helpHasArrivedSubtext;
+    subtext = '';
   } else if (drillState === 'ended') {
     heading = dict.emergencyEnded;
-    subtext = dict.locationSharingStopped;
+    subtext = dict.practiceFinished;
   }
 
   return (
     <div className="flex-1 flex flex-col justify-between px-6 pt-1 pb-8">
       <div className="flex items-center justify-between gap-3 py-2 px-3.5 rounded-xl bg-amber-50 dark:bg-[#2B2110] border border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-200 mb-2">
-        <span className="text-[13px] font-semibold truncate">
+        <span className="text-sm font-semibold">
           {dict.practiceDrillBanner}
         </span>
         <button
           type="button"
           onClick={onExit}
-          className="min-h-[40px] px-2.5 text-[13px] font-bold underline underline-offset-2 shrink-0"
+          className="min-h-12 px-2.5 text-[13px] font-bold underline underline-offset-2 shrink-0"
         >
           {dict.exitPracticeDrill}
         </button>
       </div>
 
       {/* Slot A */}
-      <div className="h-10 flex items-center justify-center">
+      <div className="min-h-10 flex items-center justify-center">
         {showLocationBanner && (
           <LocationBanner
-            label={dict.locationSharingActive}
-            liveText={dict.liveBadge}
+            label={dict.practiceDemoLocation}
+            liveText={dict.practiceOnly}
           />
         )}
       </div>
 
       {/* Slot B */}
-      <div className="min-h-[96px] flex flex-col items-center justify-center text-center mt-2">
-        <h1 className="text-[24px] font-bold leading-[1.25] text-[#15172B] dark:text-[#F4F5F7] text-balance">
+      <div className="min-h-[96px] flex flex-col items-center justify-center text-center mt-2" aria-live="polite" aria-atomic="true">
+        <h1 className="text-[26px] font-bold leading-[1.25] text-boda-ink dark:text-boda-ink-light text-balance">
           {heading}
         </h1>
-        <p className="text-[16px] font-normal leading-[1.5] text-[#626675] dark:text-[#9CA3AF] mt-2 max-w-[300px]">
-          {subtext}
-        </p>
+        {subtext && (
+          <p className="text-[17px] font-normal leading-[1.5] text-boda-muted dark:text-boda-muted-light mt-2 max-w-[300px]">
+            {subtext}
+          </p>
+        )}
       </div>
 
       {/* Slot C */}
@@ -98,11 +103,26 @@ export const PracticeDrillView: React.FC<PracticeDrillViewProps> = ({
         {drillState === 'ready' && (
           <button
             type="button"
-            onClick={onExit}
-            className="min-h-[48px] px-6 inline-flex items-center justify-center text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] underline underline-offset-4"
+            onClick={() => {
+              setPractisedCall(false);
+              setDrillState('failed');
+            }}
+            className="min-h-12 px-4 font-semibold underline"
           >
-            {dict.exitPracticeDrill}
+            {dict.practiceSimulateFailure}
           </button>
+        )}
+
+        {drillState === 'failed' && (
+          <>
+            <button type="button" onClick={() => setPractisedCall(true)} className="min-h-12 rounded-xl bg-boda-ink px-4 font-semibold text-white dark:bg-boda-ink-light dark:text-boda-ink">
+              {dict.practiceSimulateCall}
+            </button>
+            {practisedCall && <p role="status">{dict.practiceCallComplete}</p>}
+            <button type="button" onClick={() => setDrillState('ready')} className="min-h-12 px-4 font-semibold underline">
+              {dict.tryAgain}
+            </button>
+          </>
         )}
 
         {(drillState === 'sending' || drillState === 'active') && (
@@ -110,7 +130,7 @@ export const PracticeDrillView: React.FC<PracticeDrillViewProps> = ({
             <button
               type="button"
               onClick={() => setDrillState('ready')}
-              className="min-h-[48px] px-6 inline-flex items-center justify-center text-[16px] font-semibold text-[#15172B] dark:text-[#F4F5F7] underline underline-offset-4"
+              className="min-h-[48px] px-6 inline-flex items-center justify-center text-[16px] font-semibold text-boda-ink dark:text-boda-ink-light underline underline-offset-4"
             >
               {dict.cancelSos}
             </button>
@@ -118,7 +138,7 @@ export const PracticeDrillView: React.FC<PracticeDrillViewProps> = ({
               <button
                 type="button"
                 onClick={() => setDrillState('on_the_way')}
-                className="w-full min-h-[48px] rounded-xl bg-[#15172B] dark:bg-[#F4F5F7] text-white dark:text-[#15172B] text-[16px] font-semibold hover:opacity-90 transition-opacity"
+                className="w-full min-h-[48px] rounded-xl bg-[#15172B] dark:bg-boda-surface text-white dark:text-boda-ink text-[16px] font-semibold hover:opacity-90 transition-opacity"
               >
                 {dict.simulateHelperComing}
               </button>
@@ -130,7 +150,7 @@ export const PracticeDrillView: React.FC<PracticeDrillViewProps> = ({
           <button
             type="button"
             onClick={() => setDrillState('arrived')}
-            className="w-full min-h-[48px] rounded-xl bg-[#16843B] hover:bg-[#126E31] text-white text-[16px] font-semibold transition-colors"
+            className="w-full min-h-[48px] rounded-xl bg-boda-success hover:bg-[#126E31] text-white text-[16px] font-semibold transition-colors"
           >
             {dict.simulateHelperArrived}
           </button>
@@ -140,7 +160,7 @@ export const PracticeDrillView: React.FC<PracticeDrillViewProps> = ({
           <button
             type="button"
             onClick={() => setDrillState('ended')}
-            className="w-full min-h-[48px] rounded-xl bg-[#16843B] hover:bg-[#126E31] text-white text-[16px] font-semibold transition-colors"
+            className="w-full min-h-[48px] rounded-xl bg-boda-success hover:bg-[#126E31] text-white text-[16px] font-semibold transition-colors"
           >
             {dict.endEmergency}
           </button>
@@ -150,7 +170,7 @@ export const PracticeDrillView: React.FC<PracticeDrillViewProps> = ({
           <button
             type="button"
             onClick={() => setDrillState('ready')}
-            className="w-full min-h-[48px] rounded-xl bg-[#16843B] hover:bg-[#126E31] text-white text-[16px] font-semibold transition-colors"
+            className="w-full min-h-[48px] rounded-xl bg-boda-success hover:bg-[#126E31] text-white text-[16px] font-semibold transition-colors"
           >
             {dict.home}
           </button>
